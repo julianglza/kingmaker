@@ -141,13 +141,11 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
     const key = c.symbol.toUpperCase();
     callsBySymbol.set(key, [...(callsBySymbol.get(key) ?? []), c]);
   }
-  const current = solana.find((w) => w.address === address);
 
   return (
     <section className="panel settle">
       <div className="flex h-12 items-center gap-2 border-b border-line px-4">
         <h3 className="text-[13px] font-medium">Portfolio</h3>
-        <span className="text-[11.5px] text-faint">Read-only</span>
         {address ? (
           <div ref={menuBox} className="relative ml-auto">
             <button onClick={() => setMenu((m) => !m)} aria-expanded={menu} className={`tap flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[12.5px] hover:border-line-strong ${menu ? "border-line-strong bg-raised" : ""}`}>
@@ -248,14 +246,11 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
           <div className="flex items-end justify-between gap-3 px-4 pb-3 pt-4">
             <div>
               <AnimatedNumber value={total} format={usd} className="num block text-[28px] font-medium leading-none tracking-[-0.03em]" />
-              <p className="mt-1.5 text-[12px] text-muted">
-                {data.tokens.length === 0 ? "No priced tokens" : `${data.tokens.length} token${data.tokens.length === 1 ? "" : "s"}`}
-                {current?.verified ? " · the wallet you signed in with" : ""}
-              </p>
+              <p className="mt-1.5 text-[12px] text-muted">{data.tokens.length === 0 ? "No tokens yet" : `${data.tokens.length} token${data.tokens.length === 1 ? "" : "s"}`}</p>
             </div>
           </div>
           {data.tokens.length === 0 ? (
-            <p className="px-4 pb-5 text-[13px] leading-[1.55] text-muted">Nothing here worth more than $1 yet. When this wallet holds tokens, they show here with what your sources say about each one.</p>
+            <div className="pb-2" />
           ) : (
             <ul className="pb-1.5">
               {data.tokens.map((t, i) => {
@@ -312,9 +307,7 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
             </ul>
           )}
         </>
-      ) : !adding ? null : (
-        <p className="px-4 pb-4 pt-3 text-[12.5px] leading-[1.55] text-muted">Add a Solana wallet to see its tokens beside what your sources say about each one. Only public balances are read.</p>
-      )}
+      ) : null}
     </section>
   );
 }

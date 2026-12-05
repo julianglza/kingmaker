@@ -4,8 +4,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mark } from "@/components/nav";
-import { CHAIN_LABEL } from "@/lib/identity";
-import { ChainGlyph } from "./chain-glyph";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { onOpenSignIn } from "./open";
 import { AutoHeight, Sheet } from "./sheet";
@@ -42,7 +40,10 @@ interface WalletGroup {
   options: FoundWallet[];
 }
 
-/** One row per wallet: Phantom or MetaMask on both chains are listed once, with the choice inside. */
+/**
+ * One row per wallet. A wallet that works on both chains (Phantom, MetaMask) is listed once and signs
+ * in on Solana; an Ethereum-only wallet (Rabby) signs in on Ethereum. People don't choose a chain.
+ */
 function groupWallets(found: FoundWallet[]): WalletGroup[] {
   const byName = new Map<string, WalletGroup>();
   for (const w of found) {
@@ -124,8 +125,8 @@ export function SignInSheet() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The wallet whose chain choice is open, in the wallet list.
-  const [expanded, setExpanded] = useState<string | null>(null);
+  // Each wallet request gets a number; an answer to one that was cancelled or replaced is ignored.
+  const attempt = useRef(0);
   const [last, setLast] = useState<string | null>(null);
   const [wallets, setWallets] = useState<FoundWallet[]>([]);
   const [resendIn, setResendIn] = useState(0);
@@ -141,7 +142,6 @@ export function SignInSheet() {
         setStep({ kind: "choose" });
         setError(null);
         setBusy(null);
-        setExpanded(null);
         setLast(readLast());
         setOpen(true);
       }),
@@ -160,7 +160,10 @@ export function SignInSheet() {
     return () => clearTimeout(t);
   }, [resendIn]);
 
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => {
+    attempt.current++;
+    setOpen(false);
+  }, []);
 
   /** Signed in: a short tick, then the page reloads its data as the new person. */
   const finish = useCallback((method: string) => {
@@ -224,20 +227,42 @@ export function SignInSheet() {
   }
 
   async function connect(wallet: FoundWallet) {
+    const id = ++attempt.current;
     setStep({ kind: "wallet", wallet });
     setBusy("wallet");
     setError(null);
+    // A wallet that never opens its window would leave this spinning: after a while, say so. If the
+    // person approves later anyway, they are still signed in.
+    const quiet = setTimeout(() => {
+      if (attempt.current !== id) return;
+      setBusy(null);
+      setError(`${wallet.name} didn't open. Unlock it or look for its window, then try again.`);
+    }, 30_000);
     try {
-      const prepared = await wallet.prepare();
-      const { error: err } =
-        prepared.chain === "solana"
-          ? await supabaseBrowser().auth.signInWithWeb3({ chain: "solana", wallet: prepared.wallet, statement: STATEMENT })
-          : await supabaseBrowser().auth.signInWithWeb3({ chain: "ethereum", wallet: prepared.wallet, statement: STATEMENT });
-      if (err) throw err;
-      finish(`wallet:${wallet.name}`);
+      const signIn = async (plain: boolean) => {
+        const prepared = await wallet.prepare({ plain });
+        const { error: err } =
+          prepared.chain === "solana"
+            ? await supabaseBrowser().auth.signInWithWeb3({ chain: "solana", wallet: prepared.wallet, statement: STATEMENT })
+            : await supabaseBrowser().auth.signInWithWeb3({ chain: "ethereum", wallet: prepared.wallet, statement: STATEMENT });
+        if (err) throw err;
+      };
+      try {
+        await signIn(false);
+      } catch (err) {
+        // A Solana wallet whose one-step "Sign in" fails for a reason other than the person saying no
+        // gets a second, plainer try: connect, then sign the same message.
+        if (wallet.chain !== "solana" || /reject|denied|cancel|declin/i.test(String((err as Error)?.message)) || (err as { code?: number })?.code === 4001) throw err;
+        if (attempt.current !== id) return;
+        await signIn(true);
+      }
+      if (attempt.current === id) finish(`wallet:${wallet.name}`);
     } catch (err) {
+      if (attempt.current !== id) return;
       setBusy(null);
       setError(walletError(err, wallet.name));
+    } finally {
+      clearTimeout(quiet);
     }
   }
 
@@ -345,7 +370,6 @@ export function SignInSheet() {
                 onClick={() => {
                   setStep({ kind: "choose" });
                   setError(null);
-                  setExpanded(null);
                 }}
               />
               <h2 className="mt-4 text-[19px] font-semibold tracking-[-0.02em]">Connect a wallet</h2>
@@ -353,47 +377,18 @@ export function SignInSheet() {
 
               {groups.length > 0 ? (
                 <ul className="-mx-2 mt-5">
-                  {groups.map((g, i) => {
-                    const single = g.options.length === 1 ? g.options[0]! : null;
-                    const isOpen = expanded === g.name;
-                    return (
-                      <li key={g.name} className="stagger" style={{ "--i": i } as React.CSSProperties}>
-                        <button
-                          onClick={() => (single ? connect(single) : setExpanded(isOpen ? null : g.name))}
-                          aria-expanded={single ? undefined : isOpen}
-                          className={`tap press-row flex h-12 w-full items-center gap-3 rounded-[10px] px-2 text-left hover:bg-raised ${isOpen ? "bg-raised" : ""}`}
-                        >
-                          <WalletIcon wallet={g} size={26} />
-                          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{g.name}</span>
-                          {last === `wallet:${g.name}` ? lastTag : null}
-                          {single ? (
-                            <span className="flex items-center gap-1 text-[11.5px] text-faint">
-                              <ChainGlyph chain={single.chain} size={13} />
-                              {CHAIN_LABEL[single.chain]}
-                            </span>
-                          ) : (
-                            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className={`text-faint transition-transform duration-300 ease-out-soft ${isOpen ? "rotate-90" : ""}`} aria-hidden>
-                              <path d="M6 3.5L10.5 8 6 12.5" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          )}
-                        </button>
-                        {single ? null : (
-                          <div className="expand" data-open={isOpen}>
-                            <div>
-                              <div className="grid grid-cols-2 gap-2 px-2 pb-2 pt-1.5">
-                                {g.options.map((w) => (
-                                  <button key={w.id} onClick={() => connect(w)} className="tap flex h-9 items-center justify-center gap-2 rounded-[9px] border border-line text-[12.5px] font-medium hover:border-line-strong hover:bg-raised/60">
-                                    <ChainGlyph chain={w.chain} size={14} />
-                                    {w.chain === "solana" ? "Solana" : "Ethereum"}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
+                  {groups.map((g, i) => (
+                    <li key={g.name} className="stagger" style={{ "--i": i } as React.CSSProperties}>
+                      <button onClick={() => connect(g.options[0]!)} className="tap press-row flex h-12 w-full items-center gap-3 rounded-[10px] px-2 text-left hover:bg-raised">
+                        <WalletIcon wallet={g} size={26} />
+                        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{g.name}</span>
+                        {last === `wallet:${g.name}` ? lastTag : null}
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-faint" aria-hidden>
+                          <path d="M6 3.5L10.5 8 6 12.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               ) : mobile ? (
                 <div className="mt-5">
@@ -498,6 +493,7 @@ export function SignInSheet() {
               <div className="mt-6 flex gap-2">
                 <button
                   onClick={() => {
+                    attempt.current++;
                     setStep({ kind: "wallets" });
                     setBusy(null);
                     setError(null);

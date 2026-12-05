@@ -80,7 +80,7 @@ export function Sheet({ open, onClose, label, dismissable = true, children, widt
       >
         <span className="mx-auto mt-2 block h-1 w-9 rounded-full bg-line-strong md:hidden" aria-hidden />
         {dismissable ? (
-          <button onClick={onClose} aria-label="Close" className="tap absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-raised hover:text-fg">
+          <button onClick={onClose} aria-label="Close" className="tap absolute right-3 top-3 z-10 grid h-8 w-8 place-items-center rounded-full text-faint hover:bg-raised hover:text-fg">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
               <path d="M4 4l8 8M12 4l-8 8" />
             </svg>

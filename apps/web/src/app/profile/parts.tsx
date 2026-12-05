@@ -146,6 +146,7 @@ export function Hero({ me }: { me: HeroData }) {
 
 const sectionHead = "flex h-12 items-center border-b border-line px-4";
 const row = "flex min-h-[56px] items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0";
+const action = "row flex h-12 w-full items-center gap-3 border-b border-line px-4 text-left text-[13.5px] font-medium last:border-b-0";
 
 function MethodIcon({ m }: { m: Pick<SignInMethod, "provider" | "chain"> }) {
   return (
@@ -195,7 +196,6 @@ export function SignIn({ methods }: { methods: SignInMethod[] }) {
                 {m.label}
               </span>
             </span>
-            <span className="text-[11.5px] text-faint">Since {new Date(m.since).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
           </li>
         ))}
         {!hasGoogle ? (
@@ -203,7 +203,7 @@ export function SignIn({ methods }: { methods: SignInMethod[] }) {
             <MethodIcon m={{ provider: "google" }} />
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block text-[13.5px] font-medium">Google</span>
-              <span className="mt-0.5 block text-[12px] text-muted">{error ?? "Also sign in with your Google account"}</span>
+              {error ? <span className="mt-0.5 block text-[12px] text-down">{error}</span> : null}
             </span>
             <button onClick={linkGoogle} disabled={busy} className="tap h-8 rounded-lg border border-line px-3.5 text-[12.5px] hover:border-line-strong disabled:opacity-50">
               {busy ? "Opening…" : "Connect"}
@@ -224,8 +224,8 @@ export function AccountActions({ handle }: { handle: string | null }) {
   const [error, setError] = useState<string | null>(null);
   const word = handle ?? "delete";
 
-  async function signOut(scope: "local" | "global") {
-    await supabaseBrowser().auth.signOut({ scope });
+  async function signOut() {
+    await supabaseBrowser().auth.signOut({ scope: "local" });
     router.push("/");
     router.refresh();
   }
@@ -250,26 +250,18 @@ export function AccountActions({ handle }: { handle: string | null }) {
       <div className={sectionHead}>
         <h3 className="text-[13px] font-medium">Account</h3>
       </div>
-      <div className={row}>
-        <span className="min-w-0 flex-1 leading-tight">
-          <span className="block text-[13.5px] font-medium">Sign out</span>
-          <button onClick={() => signOut("global")} className="mt-0.5 text-[12px] text-muted hover:text-fg">
-            Or sign out on every device
-          </button>
-        </span>
-        <button onClick={() => signOut("local")} className="tap h-8 rounded-lg border border-line px-3.5 text-[12.5px] hover:border-line-strong">
-          Sign out
-        </button>
-      </div>
-      <div className={row}>
-        <span className="min-w-0 flex-1 leading-tight">
-          <span className="block text-[13.5px] font-medium">Delete account</span>
-          <span className="mt-0.5 block text-[12px] text-muted">Your profile, layout, watchlist, wallets and alerts, for good.</span>
-        </span>
-        <button onClick={() => setConfirming(true)} className="tap h-8 rounded-lg px-3.5 text-[12.5px] text-down hover:bg-down-soft">
-          Delete
-        </button>
-      </div>
+      <button onClick={() => signOut()} className={`${action} text-fg`}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="text-muted" aria-hidden>
+          <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 16l4-4-4-4M19 12H9" />
+        </svg>
+        Sign out
+      </button>
+      <button onClick={() => setConfirming(true)} className={`${action} text-down`}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+        </svg>
+        Delete account
+      </button>
 
       <Sheet open={confirming} onClose={() => !busy && setConfirming(false)} label="Delete account" dismissable={!busy}>
         <form

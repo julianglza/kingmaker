@@ -76,7 +76,7 @@ export function ProfileFields({ name, setName, handle, setHandle, check, nameErr
           </span>
         </span>
         <span className={`min-h-[16px] text-[12px] transition-colors ${check.kind === "bad" ? "text-down" : "text-faint"}`} aria-live="polite">
-          {check.kind === "bad" ? check.problem : check.kind === "ok" ? "Available" : "Letters, numbers and underscores"}
+          {check.kind === "bad" ? check.problem : check.kind === "ok" ? "Available" : ""}
         </span>
       </label>
     </div>

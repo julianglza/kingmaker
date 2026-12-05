@@ -13,8 +13,11 @@ export interface FoundWallet {
   name: string;
   icon: string | null;
   chain: Chain;
-  /** Ask the wallet for what Supabase needs to verify the sign-in. */
-  prepare(): Promise<{ chain: "solana"; wallet: SolanaWallet } | { chain: "ethereum"; wallet: EthereumWallet }>;
+  /**
+   * Ask the wallet for what Supabase needs to verify the sign-in. `plain` skips a Solana wallet's
+   * one-step "Sign in" and uses connect and sign-message instead.
+   */
+  prepare(opts?: { plain?: boolean }): Promise<{ chain: "solana"; wallet: SolanaWallet } | { chain: "ethereum"; wallet: EthereumWallet }>;
 }
 
 /**
@@ -27,9 +30,9 @@ function solana(w: Wallet): FoundWallet {
     name: w.name,
     icon: w.icon ?? null,
     chain: "solana",
-    async prepare() {
+    async prepare(opts) {
       const signIn = (w.features as Partial<SolanaSignInFeature>)["solana:signIn"];
-      if (signIn) return { chain: "solana", wallet: { signIn: (...inputs) => signIn.signIn(...(inputs as never[])) as never } };
+      if (signIn && !opts?.plain) return { chain: "solana", wallet: { signIn: (...inputs) => signIn.signIn(...(inputs as never[])) as never } };
       const connect = (w.features as Partial<StandardConnectFeature>)["standard:connect"];
       const sign = (w.features as Partial<SolanaSignMessageFeature>)["solana:signMessage"];
       if (!connect || !sign) throw new Error(`${w.name} cannot sign messages`);
