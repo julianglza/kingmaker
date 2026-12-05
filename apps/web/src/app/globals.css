@@ -1,0 +1,598 @@
+@import "tailwindcss";
+@import "react-grid-layout/css/styles.css";
+@import "react-resizable/css/styles.css";
+
+/* Kingmaker design tokens. Dark is the default; every colour is a token so both themes stay in step. */
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0c0c0e;
+  --raised: #161619;
+  --hover: #1c1c20;
+  --line: rgba(255, 255, 255, 0.055);
+  --line-strong: rgba(255, 255, 255, 0.13);
+  --fg: #f2f2f4;
+  --muted: #9d9da8;
+  --faint: #7c7c86;
+  --accent: #9d8cff;
+  --accent-soft: rgba(157, 140, 255, 0.13);
+  --up: #2fd98f;
+  --up-soft: rgba(47, 217, 143, 0.11);
+  --down: #ff5a6b;
+  --down-soft: rgba(255, 90, 107, 0.11);
+  --warn: #f0b545;
+  /* The curve iOS uses for sheets and springs: fast out, long gentle settle. */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --radius: 16px;
+  --nav: 216px;
+  /* Chart series, in fixed order (validated for colour-blind separation on the dark surface). */
+  --s1: #3987e5;
+  --s2: #d95926;
+  --s3: #199e70;
+  --s4: #c98500;
+  --s5: #d55181;
+  --s6: #0ca30c;
+  --s7: #9085e9;
+  --s8: #e66767;
+  --s-other: #4a4a52;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #f4f4f1;
+    --surface: #ffffff;
+    --raised: #f6f6f3;
+    --hover: #efefeb;
+    --line: rgba(10, 10, 20, 0.08);
+    --line-strong: rgba(10, 10, 20, 0.17);
+    --fg: #0b0b0f;
+    --muted: #55555f;
+    --faint: #75757f;
+    --accent: #5b40ee;
+    --accent-soft: rgba(91, 64, 238, 0.09);
+    --up: #0a9a60;
+    --up-soft: rgba(10, 154, 96, 0.1);
+    --down: #d62f49;
+    --down-soft: rgba(214, 47, 73, 0.09);
+    --warn: #b0761c;
+    --s1: #2a78d6;
+    --s2: #eb6834;
+    --s3: #1baf7a;
+    --s4: #eda100;
+    --s5: #e87ba4;
+    --s6: #008300;
+    --s7: #6250d6;
+    --s8: #e34948;
+    --s-other: #c4c4c8;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-up: var(--up);
+  --color-up-soft: var(--up-soft);
+  --color-down: var(--down);
+  --color-down-soft: var(--down-soft);
+  --color-warn: var(--warn);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --ease-out-soft: var(--ease);
+}
+
+html {
+  background: var(--bg);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: -0.003em;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Numbers line up in columns wherever they are tagged. */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.label {
+  font-size: 11px;
+  color: var(--faint);
+  letter-spacing: 0.01em;
+}
+
+.panel {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 92%, white 0%), var(--surface));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+
+/* Shared interaction feel: quick, soft, never bouncy. */
+.tap {
+  transition:
+    background-color 0.16s var(--ease),
+    border-color 0.16s var(--ease),
+    color 0.16s var(--ease),
+    transform 0.16s var(--ease),
+    opacity 0.16s var(--ease);
+}
+.tap:active {
+  transform: scale(0.975);
+}
+/* A full-width row is pressed by darkening, not shrinking: scaling a wide row looks like a wobble. */
+.tap.press-row:active {
+  transform: none;
+  background: var(--hover);
+}
+
+.row {
+  transition: background-color 0.14s var(--ease);
+}
+.row:hover {
+  background: var(--hover);
+}
+
+.rise {
+  animation: rise 0.42s var(--ease) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Staggered entrance for list rows: set --i on each row. */
+.stagger {
+  animation: rise 0.4s var(--ease) both;
+  animation-delay: calc(min(var(--i, 0), 12) * 22ms);
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--raised) 0%, var(--hover) 50%, var(--raised) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s linear infinite;
+  border-radius: 8px;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* A price that just changed flashes its direction once. */
+.flash-up {
+  animation: flash-up 0.9s var(--ease);
+}
+.flash-down {
+  animation: flash-down 0.9s var(--ease);
+}
+@keyframes flash-up {
+  0% {
+    color: var(--up);
+    background: var(--up-soft);
+  }
+}
+@keyframes flash-down {
+  0% {
+    color: var(--down);
+    background: var(--down-soft);
+  }
+}
+
+.draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 0.9s var(--ease) 0.05s forwards;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pulse-dot {
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.scroll-thin {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.scroll-x {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Home grid: modules glide into place and lift while they are being moved. */
+.react-grid-item {
+  transition:
+    transform 0.28s var(--ease),
+    width 0.28s var(--ease),
+    height 0.28s var(--ease);
+}
+.react-grid-item.react-draggable-dragging,
+.react-grid-item.resizing {
+  transition: none;
+  z-index: 30;
+}
+.react-grid-item.react-draggable-dragging > .panel {
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.6);
+  border-color: var(--line-strong);
+  transform: scale(1.012);
+}
+.react-grid-item > .panel {
+  transition:
+    box-shadow 0.2s var(--ease),
+    border-color 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+.react-grid-item.react-grid-placeholder {
+  background: var(--accent-soft);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+  opacity: 1;
+}
+.react-grid-item > .react-resizable-handle {
+  opacity: 0;
+  transition: opacity 0.16s var(--ease);
+}
+.editing .react-grid-item > .react-resizable-handle {
+  opacity: 1;
+}
+.react-grid-item > .react-resizable-handle::after {
+  border-color: var(--muted);
+  width: 7px;
+  height: 7px;
+  right: 6px;
+  bottom: 6px;
+}
+.editing .panel-head {
+  cursor: grab;
+}
+.editing .panel-head:active {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .draw {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Older class names used by the inner pages map onto the new system. */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.eyebrow {
+  font-size: 11px;
+  color: var(--faint);
+  letter-spacing: 0.01em;
+}
+.fade-in {
+  animation: rise 0.42s var(--ease) both;
+}
+
+/* Collapsible sidebar: the page shifts with it. */
+html[data-nav="collapsed"] {
+  --nav: 60px;
+}
+.with-nav {
+  transition: padding-left 0.42s var(--ease);
+}
+@media (min-width: 768px) {
+  .with-nav {
+    padding-left: var(--nav);
+  }
+}
+.sidebar {
+  width: var(--nav);
+  transition: width 0.42s var(--ease);
+}
+.sidebar .nav-label {
+  transition:
+    opacity 0.25s var(--ease),
+    transform 0.42s var(--ease);
+}
+html[data-nav="collapsed"] .sidebar .nav-label {
+  opacity: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
+}
+html[data-nav="collapsed"] .sidebar .nav-group {
+  opacity: 0;
+}
+
+/* Smooth open and close for anything of unknown height. */
+.expand {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.44s var(--ease),
+    opacity 0.3s var(--ease);
+}
+.expand[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.expand > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Content replaces its skeleton with a soft settle instead of a jump. */
+.settle {
+  animation: settle 0.34s var(--ease) both;
+}
+
+/* A feed row that arrived while you were looking: slides in, holds an accent edge, then fades to normal. */
+.arrive {
+  animation:
+    rise 0.5s var(--ease) both,
+    arrive 7s var(--ease) both;
+}
+@keyframes arrive {
+  0%,
+  35% {
+    box-shadow: inset 2px 0 0 var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+  100% {
+    box-shadow: inset 2px 0 0 transparent;
+    background: transparent;
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Resize grips: every edge and corner, visible only while customizing. */
+.react-grid-item > .react-resizable-handle {
+  z-index: 25;
+  background-image: none;
+}
+.react-grid-item > .react-resizable-handle::after {
+  content: "";
+  position: absolute;
+  border: none;
+  background: var(--muted);
+  border-radius: 99px;
+  opacity: 0.55;
+  transition:
+    opacity 0.16s var(--ease),
+    background 0.16s var(--ease);
+}
+.react-grid-item > .react-resizable-handle:hover::after {
+  opacity: 1;
+  background: var(--accent);
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-e,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-w {
+  top: 18%;
+  height: 64%;
+  width: 12px;
+  margin-top: 0;
+  transform: none;
+  cursor: ew-resize;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-e {
+  right: -6px;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-w {
+  left: -6px;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-e::after,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-w::after {
+  top: calc(50% - 14px);
+  left: 4px;
+  right: auto;
+  bottom: auto;
+  width: 3px;
+  height: 28px;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-s {
+  left: 18%;
+  width: 64%;
+  height: 12px;
+  bottom: -6px;
+  margin-left: 0;
+  transform: none;
+  cursor: ns-resize;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-s::after {
+  left: calc(50% - 14px);
+  top: 4px;
+  right: auto;
+  bottom: auto;
+  width: 28px;
+  height: 3px;
+}
+/* The top edge mirrors the bottom one; it sits on the title bar's outer edge, above the drag area. */
+.react-grid-item > .react-resizable-handle.react-resizable-handle-n {
+  left: 18%;
+  width: 64%;
+  height: 12px;
+  top: -6px;
+  margin-left: 0;
+  transform: none;
+  cursor: ns-resize;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-n::after {
+  left: calc(50% - 14px);
+  top: 4px;
+  right: auto;
+  bottom: auto;
+  width: 28px;
+  height: 3px;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-ne,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-nw {
+  width: 20px;
+  height: 20px;
+  top: -4px;
+  transform: none;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-ne {
+  right: -4px;
+  cursor: nesw-resize;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-nw {
+  left: -4px;
+  cursor: nwse-resize;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-ne::after,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-nw::after {
+  width: 9px;
+  height: 9px;
+  top: 6px;
+  bottom: auto;
+  background: transparent;
+  border-top: 2.5px solid var(--muted);
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-ne::after {
+  right: 6px;
+  left: auto;
+  border-right: 2.5px solid var(--muted);
+  border-radius: 0 5px 0 0;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-nw::after {
+  left: 6px;
+  right: auto;
+  border-left: 2.5px solid var(--muted);
+  border-radius: 5px 0 0 0;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-se,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-sw {
+  width: 20px;
+  height: 20px;
+  bottom: -4px;
+  transform: none;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-se {
+  right: -4px;
+  cursor: nwse-resize;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-sw {
+  left: -4px;
+  cursor: nesw-resize;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-se::after,
+.react-grid-item > .react-resizable-handle.react-resizable-handle-sw::after {
+  width: 9px;
+  height: 9px;
+  bottom: 6px;
+  background: transparent;
+  border-bottom: 2.5px solid var(--muted);
+  border-radius: 0 0 5px 0;
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-se::after {
+  right: 6px;
+  left: auto;
+  border-right: 2.5px solid var(--muted);
+}
+.react-grid-item > .react-resizable-handle.react-resizable-handle-sw::after {
+  left: 6px;
+  right: auto;
+  border-left: 2.5px solid var(--muted);
+  border-radius: 0 0 0 5px;
+}
+/* While customizing, modules breathe slightly so it is clear they can be moved. */
+.editing .react-grid-item > .panel {
+  border-color: var(--line-strong);
+}
+
+/* When a module's data arrives, its content settles in over the skeleton it replaces. */
+/* A module with more below its edge fades its last line out rather than slicing it. */
+.module-body[data-more="true"] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+.module-body > *:not([aria-hidden]) {
+  animation: settle 0.5s var(--ease) both;
+}
+.react-grid-item.react-draggable-dragging .module-body > *,
+.react-grid-item.resizing .module-body > * {
+  animation: none;
+}
+/* Buttons and rows respond to the pointer with a slight lift of light, never a jump. */
+.panel a.row:active,
+.panel button.tap:active {
+  transform: scale(0.992);
+}
+
+/* A face on a chart: fades and settles in once, then follows its candle with no lag. */
+.call-pin {
+  animation: pin-in 0.5s var(--ease) both;
+}
+@keyframes pin-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .call-pin {
+    animation: none;
+  }
+}

@@ -1,0 +1,39 @@
+import type { Metadata, Viewport } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import Link from "next/link";
+import { Suspense } from "react";
+import { Mark, Nav } from "@/components/nav";
+import "./globals.css";
+
+const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+
+export const metadata: Metadata = {
+  title: { default: "Kingmaker", template: "%s · Kingmaker" },
+  description: "Every call from the people you follow, priced and tracked.",
+};
+
+export const viewport: Viewport = { themeColor: "#050506", width: "device-width", initialScale: 1 };
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
+      <body className="min-h-full">
+        {/* The nav reads the current path, which is only known per request. */}
+        <Suspense fallback={null}>
+          <Nav />
+        </Suspense>
+        <div className="with-nav">
+          {/* Phones get a slim title bar; on desktop the sidebar carries the brand. */}
+          <header className="sticky top-0 z-30 flex h-11 items-center gap-2 border-b border-line bg-bg/75 px-3 backdrop-blur-xl md:hidden">
+            <Link href="/" className="tap flex items-center gap-2 text-fg">
+              <Mark />
+              <span className="text-[14px] font-semibold tracking-[-0.02em]">Kingmaker</span>
+            </Link>
+          </header>
+          <main className="mx-auto w-full max-w-[1760px] px-3 pb-24 pt-3 md:px-4 md:pb-3">{children}</main>
+        </div>
+      </body>
+    </html>
+  );
+}
