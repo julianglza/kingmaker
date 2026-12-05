@@ -1,0 +1,29 @@
+{
+  "name": "trade-feed",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "cli": "tsx apps/worker/src/cli.ts",
+    "db:migrate": "tsx apps/worker/src/cli.ts migrate",
+    "worker": "tsx apps/worker/src/cli.ts run",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "web": "npm run dev -w @app/web",
+    "web:build": "npm run build -w @app/web"
+  },
+  "devDependencies": {
+    "@types/html-to-text": "^9.0.4",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  }
+}

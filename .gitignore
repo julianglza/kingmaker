@@ -1,0 +1,16 @@
+node_modules
+.env
+.env.*
+!.env.example
+.data
+dist
+.next
+.turbo
+*.log
+.DS_Store
+
+# Local tool settings and generated files
+.claude/
+*.tsbuildinfo
+apps/web/AGENTS.md
+apps/worker/eval/private/
