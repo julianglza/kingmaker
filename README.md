@@ -78,8 +78,9 @@ entry and leverage, resolved by the real exit and PnL when the position closes.
 
 ## The app
 
-`npm run web` starts the app. It reads the same database and `.env` as the worker. There is no
-sign-in yet: it is a single-owner install, so do not expose it publicly as is.
+`npm run web` starts the app. It reads the same database and `.env` as the worker. Without the
+Supabase values below there is no sign-in: one person uses it and owns everything, which is the
+way to run it locally.
 
 | Page | What it shows |
 |---|---|
@@ -87,11 +88,33 @@ sign-in yet: it is a single-owner install, so do not expose it publicly as is.
 | Markets | Overview (market state, what your sources think, sectors, movers), Coins (a screener over your sources' coins, the top 250 or DEX pools, with Overview, Sources, Returns and Valuation columns), Sectors (CoinGecko categories weighted by market cap: a week of performance, sizes, movers, members), Derivatives, and Capital (stablecoin supply and pegs, tokenized stocks and commodities, corporate treasuries, each over a year) |
 | Research | The daily brief beside an agent (Claude Opus 5.5) that answers from the feed and live market data |
 | Sources | Track record for shows, their guests and tracked traders |
-| Settings | Alert rules, spend against limits, source health, and a read-only Solana wallet |
+| Profile | Name, handle and photo, sign-in methods, wallets, and the Solana portfolio matched against the feed |
+| Settings | Alert rules; for the admin, spend against limits and who has an account |
 
 Each coin and each source also has its own profile, reached by clicking it anywhere in the app. A
 coin's page has its market, returns (against the dollar and bitcoin), perpetuals and all-time figures
 beside its chart and what your sources said about it.
+
+### Accounts
+
+With `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` set, people sign in with
+Google, a 6-digit code sent by email, or a wallet (any Solana wallet, or any Ethereum-style one:
+MetaMask, Rabby, Coinbase Wallet). A wallet signs a one-line message; no transaction is sent. Signing
+in for the first time creates the account, and a short first step asks for a name and handle.
+
+- The first account becomes the admin and takes over what the install kept before sign-in: home
+  layout, watchlist, wallet and alerts. Only the admin adds sources, changes spend limits and
+  triggers fetches.
+- `SIGNUP_MODE=waitlist` (the default) holds new accounts until the admin lets them in from
+  Settings; `SIGNUP_MODE=open` lets everyone in at once.
+- Without an account, people can look around the app; edits to the home screen stay in that browser.
+- The server reads Postgres directly, so Supabase's REST API exposes nothing: every table has row
+  level security on with no policies, and the public roles have no grants.
+
+In the Supabase dashboard: under Authentication, Sign In / Providers, turn on Email, Google and Web3
+Wallet (Solana and Ethereum). Put a 6-digit `{{ .Token }}` in the Magic Link email template, send
+mail through your own SMTP (Supabase's built-in sender is for testing only), and add
+`<site>/auth/callback` to the redirect URLs.
 
 ### Keeping it fresh
 
@@ -128,5 +151,8 @@ Every request is counted against a daily and monthly credit budget. Market data 
 - Stock calls are priced through Solana tokenized stocks (xStocks) where one exists.
 - Long-tail tokens are identified by Solana mint address and priced from Solana DEX pools.
 - The Solana pools module and the Onchain tab show pools trending on Solana DEXes.
-- A Solana wallet (Phantom or a pasted address, read-only) is matched against the feed: the
-  Holdings module shows what your sources have said about the tokens it holds.
+- Sign in with Solana: Phantom, Solflare, Backpack or any Wallet Standard wallet signs a
+  one-line message (no transaction), verified by Supabase Auth. The account is the wallet.
+- The wallet you sign in with becomes your portfolio: its holdings, read from Solana and priced
+  through CoinGecko, are matched against the feed, so the Profile page and the Holdings module show
+  what your sources have said about the tokens you hold. Other addresses can be added to watch.
