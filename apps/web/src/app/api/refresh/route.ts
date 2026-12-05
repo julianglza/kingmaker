@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { getDb } from "@/lib/db";
+import { admin, isAdmin, viewer } from "@/lib/viewer";
 
 /** A run that has not reported for this long is taken to have died. Mirrors the worker's own rule. */
 const STALE_MS = 6 * 60_000;
@@ -41,8 +42,9 @@ function root(): string | null {
 
 /** Where the last refresh stands, whether automatic refresh is on, and when a feed is next due. */
 export async function GET() {
-  const [state, auto, next] = await Promise.all([read(), readAuto(), nextDue()]);
-  return Response.json({ state, running: running(state), auto, nextDue: next });
+  const [state, auto, next, v] = await Promise.all([read(), readAuto(), nextDue(), viewer()]);
+  // Fetching spends on paid APIs, so only the admin's app starts it; everyone sees the result.
+  return Response.json({ state, running: running(state), auto, nextDue: next, canRefresh: isAdmin(v) });
 }
 
 /**
@@ -55,6 +57,8 @@ export async function GET() {
  * same spend limits and survives this request ending. Only one runs at a time.
  */
 export async function POST(request: Request) {
+  const { deny } = await admin();
+  if (deny) return deny;
   const body = (await request.json().catch(() => ({}))) as { due?: boolean; auto?: boolean };
   if (typeof body.auto === "boolean") {
     await (await getDb()).query(

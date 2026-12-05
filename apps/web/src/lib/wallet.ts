@@ -65,7 +65,11 @@ export async function readWallet(address: string) {
   return { address, tokens, calls };
 }
 
-export async function savedWallet(): Promise<string | null> {
-  const rows = await query<{ address: string }>(`select address from wallets where user_id is null and network = 'solana' order by created_at desc limit 1`);
+/** The Solana wallet whose holdings are shown: the primary one, else the most recent. */
+export async function savedWallet(owner: string | null): Promise<string | null> {
+  const rows = await query<{ address: string }>(
+    `select address from wallets where user_id is not distinct from $1 and network = 'solana' order by is_primary desc, created_at desc limit 1`,
+    [owner],
+  );
   return rows[0]?.address ?? null;
 }

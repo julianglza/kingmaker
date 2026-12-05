@@ -1,5 +1,6 @@
 import { alertEvents, latestBriefs, type FeedFilter } from "@/lib/queries";
 import { readWallet, savedWallet } from "@/lib/wallet";
+import { ownerOf, viewer } from "@/lib/viewer";
 import { coinCard, derivatives, rwa, screener, sectorCoins, stablecoins, treasuries } from "@/lib/market";
 import { searchCoins } from "@/lib/cg";
 import { coinScreener, sourcesRead } from "@/lib/screener";
@@ -21,9 +22,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
         case "signal":
           return signalDetail(q.get("id") ?? "");
         case "alerts":
-          return alertEvents(20);
+          return alertEvents(ownerOf(await viewer()), 20);
         case "holdings": {
-          const address = await savedWallet();
+          const address = await savedWallet(ownerOf(await viewer()));
           return address ? readWallet(address) : { address: null, tokens: [], calls: [] };
         }
         case "liquidations":

@@ -24,7 +24,9 @@ const GROUPS: { title: string | null; items: Item[] }[] = [
   },
 ];
 
-const MOBILE = ["/", "/markets", "/research", "/sources", "/settings"];
+// Phones: Settings is reached from the profile, which takes its place in the tab bar.
+const MOBILE = ["/", "/markets", "/research", "/sources", "/profile"];
+const PROFILE: Item = { href: "/profile", label: "Profile", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0" };
 
 function Icon({ d, size = 19 }: { d: string; size?: number }) {
   return (
@@ -47,12 +49,12 @@ export function Mark({ size = 20 }: { size?: number }) {
   );
 }
 
-/** Sidebar on desktop (collapsible to icons, remembered), tab bar on phones. */
-export function Nav() {
+/** Sidebar on desktop (collapsible to icons, remembered), tab bar on phones. `account` sits at its foot. */
+export function Nav({ account }: { account?: React.ReactNode }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : href === "/markets" ? pathname.startsWith("/markets") || pathname.startsWith("/asset") : href === "/sources" ? pathname.startsWith("/source") : pathname.startsWith(href);
+    href === "/" ? pathname === "/" : href === "/markets" ? pathname.startsWith("/markets") || pathname.startsWith("/asset") : href === "/sources" ? pathname.startsWith("/source") : href === "/profile" ? pathname.startsWith("/profile") || pathname.startsWith("/settings") : pathname.startsWith(href);
 
   useEffect(() => {
     try {
@@ -91,7 +93,7 @@ export function Nav() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const all = GROUPS.flatMap((g) => g.items);
+  const all = [...GROUPS.flatMap((g) => g.items), PROFILE];
   return (
     <>
       <aside className="sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-bg md:flex">
@@ -123,6 +125,7 @@ export function Nav() {
             </div>
           ))}
         </nav>
+        {account}
         {/* CoinGecko's credit for the prices shown on every page; hidden with the labels when collapsed. */}
         <div className="nav-label mx-2.5 mb-2 px-2.5">
           <Attribution height={14} />

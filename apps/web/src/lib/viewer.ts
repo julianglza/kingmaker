@@ -1,0 +1,94 @@
+import "server-only";
+import { cache } from "react";
+import { ensureProfile, type Profile } from "./account";
+import { authEnabled } from "./supabase/config";
+import { supabaseServer } from "./supabase/server";
+
+/**
+ * Who is looking at the page.
+ * - local: sign-in is not set up; one person runs the app and owns everything (rows with no user).
+ * - guest: sign-in is set up and nobody is signed in. They can look around; nothing is saved.
+ * - user: signed in. `active` is false while they wait on the waitlist.
+ */
+export type Viewer =
+  | { kind: "local" }
+  | { kind: "guest" }
+  | { kind: "user"; id: string; email: string | null; profile: Profile; admin: boolean; active: boolean };
+
+const LOCAL: Viewer = { kind: "local" };
+const GUEST: Viewer = { kind: "guest" };
+
+/** Matches no row: a guest reads defaults, never someone's data. */
+const NOBODY = "00000000-0000-0000-0000-000000000000";
+
+export const viewer = cache(async (): Promise<Viewer> => {
+  if (!authEnabled) return LOCAL;
+  const supabase = await supabaseServer();
+  // The token is verified, not just decoded: by signature where the project signs with its own
+  // keys, otherwise by asking Supabase.
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub || claims.role !== "authenticated") return GUEST;
+  const profile = await ensureProfile(claims);
+  return {
+    kind: "user",
+    id: claims.sub,
+    email: typeof claims.email === "string" && claims.email ? claims.email : null,
+    profile,
+    admin: profile.role === "admin",
+    active: profile.access === "active",
+  };
+});
+
+/** The user_id a query should match: null for the local owner, nobody for a guest. */
+export function ownerOf(v: Viewer): string | null {
+  return v.kind === "user" ? v.id : v.kind === "local" ? null : NOBODY;
+}
+
+/** May save their own things: the local owner, or a signed-in person who has been let in. */
+export const canSave = (v: Viewer) => v.kind === "local" || (v.kind === "user" && v.active);
+
+/** Runs the install: sources, spend limits, fetching. */
+export const isAdmin = (v: Viewer) => v.kind === "local" || (v.kind === "user" && v.admin);
+
+/** For API routes: the viewer when they may save, otherwise the response to send instead. */
+export async function writer(guestMessage = "Sign in to save this."): Promise<{ v: Viewer; deny?: undefined } | { v?: undefined; deny: Response }> {
+  const v = await viewer();
+  if (canSave(v)) return { v };
+  const message = v.kind === "guest" ? guestMessage : "Your account is not active yet.";
+  return { deny: Response.json({ error: message }, { status: v.kind === "guest" ? 401 : 403 }) };
+}
+
+/** For API routes and actions that change the install. */
+export async function admin(): Promise<{ v: Viewer; deny?: undefined } | { v?: undefined; deny: Response }> {
+  const v = await viewer();
+  return isAdmin(v) ? { v } : { deny: Response.json({ error: "Only the admin can change this." }, { status: 403 }) };
+}
+
+/** What the browser is told about the viewer. */
+export interface ViewerSummary {
+  kind: Viewer["kind"];
+  admin: boolean;
+  canSave: boolean;
+  name: string | null;
+  handle: string | null;
+  avatarUrl: string | null;
+  seed: string;
+  onboarded: boolean;
+  waitlisted: boolean;
+}
+
+export function summarize(v: Viewer): ViewerSummary {
+  if (v.kind !== "user") return { kind: v.kind, admin: v.kind === "local", canSave: v.kind === "local", name: null, handle: null, avatarUrl: null, seed: v.kind, onboarded: true, waitlisted: false };
+  return {
+    kind: "user",
+    admin: v.admin,
+    canSave: v.active,
+    name: v.profile.displayName,
+    handle: v.profile.handle,
+    avatarUrl: v.profile.avatarUrl,
+    seed: v.profile.seed,
+    onboarded: v.profile.onboardedAt !== null,
+    waitlisted: !v.active,
+  };
+}

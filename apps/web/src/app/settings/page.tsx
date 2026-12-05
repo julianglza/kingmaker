@@ -1,30 +1,36 @@
 import { Suspense } from "react";
+import { SignInCard, WaitlistCard } from "@/components/account/gate";
 import { PageHeader, Skeleton } from "@/components/ui";
-import { query } from "@/lib/db";
+import { members } from "@/lib/account";
+import { canSave, isAdmin, viewer } from "@/lib/viewer";
 import { Events, Rules } from "./alerts";
+import { People } from "./people";
 import { Spend } from "./spend";
-import { Wallet } from "./wallet";
 
 export const metadata = { title: "Settings" };
 
-async function SavedWallet() {
-  const rows = await query<{ address: string }>(`select address from wallets where user_id is null and network = 'solana' order by created_at desc limit 1`);
-  return <Wallet saved={rows[0]?.address ?? null} />;
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
     <section className="mb-7">
-      <h2 className="mb-2.5 text-[12.5px] font-medium text-muted">{title}</h2>
+      <h2 className="mb-2.5 flex items-baseline gap-2 text-[12.5px] font-medium text-muted">
+        {title}
+        {note ? <span className="text-[11px] font-normal text-faint">{note}</span> : null}
+      </h2>
       {children}
     </section>
   );
 }
 
-export default function SettingsPage() {
+async function PeopleList() {
+  return <People rows={await members()} />;
+}
+
+async function Body() {
+  const v = await viewer();
+  if (v.kind === "guest") return <SignInCard title="Your alerts live here" body="Sign in to get told when a source makes a call, a price crosses a level, or a call resolves." />;
+  if (!canSave(v)) return <WaitlistCard />;
   return (
-    <div className="mx-auto max-w-[1100px]">
-      <PageHeader title="Settings" />
+    <>
       <Section title="Alerts">
         <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <Suspense fallback={<Skeleton rows={1} height={200} />}>
@@ -35,16 +41,31 @@ export default function SettingsPage() {
           </Suspense>
         </div>
       </Section>
-      <Section title="Limits">
-        <Suspense fallback={<Skeleton rows={1} height={130} />}>
-          <Spend />
-        </Suspense>
-      </Section>
-      <Section title="Wallet">
-        <Suspense fallback={<Skeleton rows={1} height={64} />}>
-          <SavedWallet />
-        </Suspense>
-      </Section>
+      {isAdmin(v) ? (
+        <Section title="Limits" note="Admin">
+          <Suspense fallback={<Skeleton rows={1} height={130} />}>
+            <Spend />
+          </Suspense>
+        </Section>
+      ) : null}
+      {v.kind === "user" && v.admin ? (
+        <Section title="People" note="Admin">
+          <Suspense fallback={<Skeleton rows={1} height={130} />}>
+            <PeopleList />
+          </Suspense>
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <div className="mx-auto max-w-[1100px]">
+      <PageHeader title="Settings" />
+      <Suspense fallback={<Skeleton rows={1} height={240} />}>
+        <Body />
+      </Suspense>
     </div>
   );
 }

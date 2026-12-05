@@ -89,7 +89,7 @@ function Head({ title, count, children }: { title: string; count?: number; child
 }
 
 /** Scored sources ranked by how their calls turned out. */
-export function Leaderboard({ rows }: { rows: SourceRow[] }) {
+export function Leaderboard({ rows, canMute = false }: { rows: SourceRow[]; canMute?: boolean }) {
   const [sort, setSort] = useState<Sort>("rate");
   const on = useGrown();
   const ranked = useMemo(() => {
@@ -138,7 +138,7 @@ export function Leaderboard({ rows }: { rows: SourceRow[] }) {
                   <span className="num hidden w-14 text-right text-[12.5px] text-muted sm:block">{s.resolved}</span>
                   <span className={`num w-16 text-right text-[12.5px] ${tone(s.avgReturn)}`}>{pct(s.avgReturn)}</span>
                 </Link>
-                <MuteSwitch id={s.id} name={s.name} muted={s.muted} />
+                {canMute ? <MuteSwitch id={s.id} name={s.name} muted={s.muted} /> : null}
               </li>
             ))}
           </ul>
@@ -149,7 +149,7 @@ export function Leaderboard({ rows }: { rows: SourceRow[] }) {
 }
 
 /** Sources listed by activity only: scored kinds with nothing resolved yet, or X accounts, which are never scored. */
-export function ActivityList({ title, note, rows, now }: { title: string; note?: string; rows: SourceRow[]; now: number }) {
+export function ActivityList({ title, note, rows, now, canMute = false }: { title: string; note?: string; rows: SourceRow[]; now: number; canMute?: boolean }) {
   if (rows.length === 0) return null;
   return (
     <section className="panel mb-4 overflow-hidden">
@@ -170,7 +170,7 @@ export function ActivityList({ title, note, rows, now }: { title: string; note?:
               </span>
               <span className="num shrink-0 text-[11px] text-faint">{s.lastAt ? ago(s.lastAt, now) : "–"}</span>
             </Link>
-            <MuteSwitch id={s.id} name={s.name} muted={s.muted} />
+            {canMute ? <MuteSwitch id={s.id} name={s.name} muted={s.muted} /> : null}
           </li>
         ))}
       </ul>

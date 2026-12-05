@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { PageHeader, Pill, Skeleton, Stat, StatStrip } from "@/components/ui";
 import { ago } from "@/lib/format";
 import { feedList, sourceBoard } from "@/lib/sources";
+import { isAdmin, viewer } from "@/lib/viewer";
 import { ActivityList, Leaderboard } from "./board";
 import { AddFeed, FeedSwitch, RemoveFeed } from "./controls";
 
@@ -10,7 +11,9 @@ export const metadata = { title: "Sources" };
 const FEED_KIND: Record<string, string> = { youtube: "Show", rss: "Newsletter", x_list: "X list", hyperdash: "Traders" };
 
 async function Board() {
-  const all = await sourceBoard();
+  const [all, v] = await Promise.all([sourceBoard(), viewer()]);
+  // Muting changes the feed for everyone, so only the admin sees the switches.
+  const canMute = isAdmin(v);
   const now = Date.now();
   // X accounts are never scored: they are listed by activity only and never ranked.
   const scoredKinds = all.filter((s) => s.kind !== "x_account");
@@ -27,14 +30,16 @@ async function Board() {
         <Stat label="Open" value={scoredKinds.reduce((n, s) => n + s.open, 0)} />
         <Stat label="Sources" value={all.length} />
       </StatStrip>
-      <Leaderboard rows={ranked} />
-      <ActivityList title="Unresolved" rows={waiting} now={now} />
-      <ActivityList title="X accounts" note="Not scored" rows={x} now={now} />
+      <Leaderboard rows={ranked} canMute={canMute} />
+      <ActivityList title="Unresolved" rows={waiting} now={now} canMute={canMute} />
+      <ActivityList title="X accounts" note="Not scored" rows={x} now={now} canMute={canMute} />
     </div>
   );
 }
 
 async function Feeds() {
+  // Which feeds are read, and what they cost, is the admin's to manage.
+  if (!isAdmin(await viewer())) return null;
   const feeds = await feedList();
   const now = Date.now();
   return (

@@ -4,6 +4,7 @@ import type { Ctx } from './types';
 
 interface AlertRow {
   id: string;
+  user_id: string | null;
   kind: 'price_cross' | 'pct_move' | 'new_call' | 'source_post' | 'call_resolved';
   asset_id: string | null;
   source_id: string | null;
@@ -13,8 +14,8 @@ interface AlertRow {
 
 async function fire(ctx: Ctx, alert: AlertRow, payload: { title: string; detail?: string; signalId?: string }) {
   await ctx.db.query(
-    `insert into alert_events (alert_id, signal_id, payload, triggered_at) values ($1, $2, $3::jsonb, $4)`,
-    [alert.id, payload.signalId ?? null, JSON.stringify(payload), ctx.now().toISOString()],
+    `insert into alert_events (alert_id, user_id, signal_id, payload, triggered_at) values ($1, $2, $3, $4::jsonb, $5)`,
+    [alert.id, alert.user_id, payload.signalId ?? null, JSON.stringify(payload), ctx.now().toISOString()],
   );
   await ctx.db.query(`update alerts set last_triggered_at = $2 where id = $1`, [alert.id, ctx.now().toISOString()]);
 }
@@ -31,7 +32,7 @@ const fmt = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits
 export async function evaluateAlerts(ctx: Ctx): Promise<{ fired: number }> {
   const now = ctx.now();
   const { rows: alerts } = await ctx.db.query<AlertRow>(
-    `select id, kind, asset_id, source_id, rule, created_at from alerts where enabled order by created_at`,
+    `select id, user_id, kind, asset_id, source_id, rule, created_at from alerts where enabled order by created_at`,
   );
   let fired = 0;
 

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { AnimatedNumber } from "@/components/animated-number";
 import { Empty, Pill, Skeleton } from "@/components/ui";
 import { pct, tone } from "@/lib/format";
@@ -37,7 +38,10 @@ interface Provider {
 
 const usd = (n: number | null) => (n === null ? "–" : `$${n.toLocaleString("en-US", { maximumFractionDigits: n >= 100 ? 0 : 2 })}`);
 
-export function Wallet({ saved }: { saved: string | null }) {
+/** A Solana wallet's holdings, priced, beside the calls sources made on them. Read-only. */
+export function Holdings({ saved }: { saved: string | null }) {
+  const router = useRouter();
+  const first = useRef(true);
   const [address, setAddress] = useState(saved ?? "");
   const [data, setData] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +55,8 @@ export function Wallet({ saved }: { saved: string | null }) {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Could not read that wallet");
       setData(body as Result);
+      // A new address is remembered by the server: show it in the wallet list.
+      if (value.trim() !== saved) router.refresh();
     } catch (err) {
       setData(null);
       setError(err instanceof Error ? err.message : "Could not read that wallet");
@@ -76,6 +82,13 @@ export function Wallet({ saved }: { saved: string | null }) {
       setError("The wallet did not connect");
     }
   }
+
+  // The saved wallet loads by itself.
+  useEffect(() => {
+    if (first.current && saved) void load(saved);
+    first.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const total = data?.tokens.reduce((sum, t) => sum + (t.valueUsd ?? 0), 0) ?? 0;
   const mentioned = new Set(data?.calls.map((c) => c.symbol.toUpperCase()));

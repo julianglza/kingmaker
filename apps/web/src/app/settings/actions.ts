@@ -2,12 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
+import { setAccess } from "@/lib/account";
 import { setBudgetLimits } from "@/lib/sources";
+import { canSave, isAdmin, ownerOf, viewer } from "@/lib/viewer";
 
 const KINDS = ["price_cross", "pct_move", "new_call", "source_post", "call_resolved"] as const;
 const UUID = /^[0-9a-f-]{36}$/;
 
 export async function createAlert(form: FormData): Promise<void> {
+  const v = await viewer();
+  if (!canSave(v)) return;
   const kind = String(form.get("kind"));
   if (!KINDS.includes(kind as (typeof KINDS)[number])) return;
   const priced = kind === "price_cross" || kind === "pct_move";
@@ -27,29 +31,43 @@ export async function createAlert(form: FormData): Promise<void> {
   }
   if (kind === "source_post" && !sourceId) return;
   const db = await getDb();
-  await db.query(`insert into alerts (kind, asset_id, source_id, rule) values ($1, $2, $3, $4::jsonb)`, [kind, assetId, sourceId, JSON.stringify(rule)]);
+  await db.query(`insert into alerts (user_id, kind, asset_id, source_id, rule) values ($1, $2, $3, $4, $5::jsonb)`, [ownerOf(v), kind, assetId, sourceId, JSON.stringify(rule)]);
   revalidatePath("/settings");
 }
 
 export async function toggleAlert(form: FormData): Promise<void> {
   const id = String(form.get("id"));
   if (!UUID.test(id)) return;
-  await (await getDb()).query(`update alerts set enabled = not enabled where id = $1`, [id]);
+  const v = await viewer();
+  if (!canSave(v)) return;
+  await (await getDb()).query(`update alerts set enabled = not enabled where id = $1 and user_id is not distinct from $2`, [id, ownerOf(v)]);
   revalidatePath("/settings");
 }
 
 export async function deleteAlert(form: FormData): Promise<void> {
   const id = String(form.get("id"));
   if (!UUID.test(id)) return;
-  await (await getDb()).query(`delete from alerts where id = $1`, [id]);
+  const v = await viewer();
+  if (!canSave(v)) return;
+  await (await getDb()).query(`delete from alerts where id = $1 and user_id is not distinct from $2`, [id, ownerOf(v)]);
   revalidatePath("/settings");
 }
 
 /** Change a provider's daily and monthly limits. Returns false when the input is not two non-negative numbers. */
 export async function updateLimits(provider: string, daily: number, monthly: number): Promise<boolean> {
+  if (!isAdmin(await viewer())) return false;
   if (typeof provider !== "string" || typeof daily !== "number" || typeof monthly !== "number") return false;
   if (!Number.isFinite(daily) || !Number.isFinite(monthly) || daily < 0 || monthly < 0) return false;
   const ok = await setBudgetLimits(provider, daily, monthly);
   revalidatePath("/settings");
   return ok;
+}
+
+/** Let someone in from the waitlist, or send them back. Admin only. */
+export async function setMemberAccess(userId: string, access: "active" | "waitlist"): Promise<boolean> {
+  const v = await viewer();
+  if (v.kind !== "user" || !v.admin || !UUID.test(userId) || (access !== "active" && access !== "waitlist")) return false;
+  await setAccess(userId, access);
+  revalidatePath("/settings");
+  return true;
 }

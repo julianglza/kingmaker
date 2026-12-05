@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { openSignIn } from "@/components/account/open";
 import { Markdown } from "@/components/markdown";
 import { AgentChart, type ChartSpec } from "./charts";
 import { Attribution } from "@/components/attribution";
@@ -71,6 +72,7 @@ export function Chat() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ messages: history.map((m) => ({ role: m.role, content: textOf(m) })).filter((m) => m.content) }),
       });
+      if (res.status === 401) openSignIn("Sign in to ask questions.");
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "The request failed.");
       const reader = res.body.getReader();
       const decoder = new TextDecoder();

@@ -65,6 +65,8 @@ export function Refresh() {
   const [state, setState] = useState<State | null>(null);
   const [running, setRunning] = useState(false);
   const [auto, setAuto] = useState(true);
+  // Only the admin fetches (it spends on paid APIs); for everyone else the button is not shown.
+  const [allowed, setAllowed] = useState(false);
   const [nextDue, setNextDue] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -76,7 +78,8 @@ export function Refresh() {
     try {
       const res = await fetch("/api/refresh");
       if (!res.ok) return;
-      const body = (await res.json()) as { state: State | null; running: boolean; auto: boolean; nextDue: string | null };
+      const body = (await res.json()) as { state: State | null; running: boolean; auto: boolean; nextDue: string | null; canRefresh?: boolean };
+      setAllowed(body.canRefresh !== false);
       setState(body.state);
       setRunning(body.running);
       setAuto(body.auto);
@@ -92,7 +95,7 @@ export function Refresh() {
 
   // Automatic refresh: on load, every minute while the tab is in view, and on coming back to it.
   useEffect(() => {
-    if (!auto) return;
+    if (!auto || !allowed) return;
     const tick = async () => {
       if (document.visibilityState !== "visible") return;
       try {
@@ -115,7 +118,7 @@ export function Refresh() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [auto]);
+  }, [auto, allowed]);
 
   async function toggleAuto() {
     const next = !auto;
@@ -181,6 +184,7 @@ export function Refresh() {
   const last = state?.finishedAt ?? null;
   const problem = failed ?? (state?.status === "failed" ? (state.error ?? "The refresh failed.") : null);
   const quietRun = running && state?.auto;
+  if (!allowed) return null;
   return (
     <div className="relative" onMouseEnter={show} onMouseLeave={hide}>
       <button

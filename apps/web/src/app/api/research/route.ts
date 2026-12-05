@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { llmCost, release, reserve, settle } from "@app/core";
 import { getDb } from "@/lib/db";
+import { writer } from "@/lib/viewer";
 import { RESEARCH_MODEL, RESEARCH_TOOLS, researchSystem, runResearchTool } from "@/lib/research";
 
 const MAX_TOKENS = 6000;
@@ -18,6 +19,9 @@ interface Turn {
  * Every model call is reserved against the LLM budget first.
  */
 export async function POST(request: Request) {
+  // Each question is paid for; guests and the waitlist can look but not ask.
+  const { deny } = await writer("Sign in to ask questions.");
+  if (deny) return deny;
   const body = (await request.json().catch(() => null)) as { messages?: Turn[] } | null;
   const turns = (body?.messages ?? [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())

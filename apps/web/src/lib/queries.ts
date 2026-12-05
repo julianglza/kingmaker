@@ -340,11 +340,13 @@ export interface AlertRow {
   last_triggered_at: string | null;
 }
 
-export async function alerts(): Promise<AlertRow[]> {
+export async function alerts(owner: string | null): Promise<AlertRow[]> {
   return query<AlertRow>(
     `select al.id, al.kind, al.rule, al.enabled, a.symbol, s.name as source_name, al.last_triggered_at
        from alerts al left join assets a on a.id = al.asset_id left join sources s on s.id = al.source_id
+      where al.user_id is not distinct from $1
       order by al.created_at desc`,
+    [owner],
   );
 }
 
@@ -355,10 +357,12 @@ export interface AlertEvent {
   triggered_at: string;
 }
 
-export async function alertEvents(limit = 40): Promise<AlertEvent[]> {
+export async function alertEvents(owner: string | null, limit = 40): Promise<AlertEvent[]> {
   return query<AlertEvent>(
     `select e.id, al.kind, e.payload, e.triggered_at
-       from alert_events e join alerts al on al.id = e.alert_id order by e.triggered_at desc limit $1`,
-    [limit],
+       from alert_events e join alerts al on al.id = e.alert_id
+      where al.user_id is not distinct from $1
+      order by e.triggered_at desc limit $2`,
+    [owner, limit],
   );
 }

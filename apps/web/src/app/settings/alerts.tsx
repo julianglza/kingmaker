@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Empty, Pill } from "@/components/ui";
 import { ago } from "@/lib/format";
 import { alertEvents, alerts, sourceStats, trackedAssets } from "@/lib/queries";
+import { ownerOf, viewer } from "@/lib/viewer";
 import { AlertForm, AlertRow } from "./alert-form";
 
 const KIND: Record<string, string> = {
@@ -21,7 +22,8 @@ function describe(a: { kind: string; rule: Record<string, unknown>; symbol: stri
 }
 
 export async function Rules() {
-  const [rows, assets, sources] = await Promise.all([alerts(), trackedAssets(365, 100), sourceStats()]);
+  const owner = ownerOf(await viewer());
+  const [rows, assets, sources] = await Promise.all([alerts(owner), trackedAssets(365, 100), sourceStats()]);
   return (
     <section className="panel settle overflow-hidden">
       <AlertForm assets={assets.map((a) => ({ id: a.id, symbol: a.symbol }))} sources={sources.map((s) => ({ id: s.id, name: s.name }))} />
@@ -39,7 +41,7 @@ export async function Rules() {
 }
 
 export async function Events() {
-  const events = await alertEvents(12);
+  const events = await alertEvents(ownerOf(await viewer()), 12);
   const now = Date.now();
   return (
     <section className="panel settle overflow-hidden">

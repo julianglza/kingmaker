@@ -596,3 +596,82 @@ html[data-nav="collapsed"] .sidebar .nav-group {
     animation: none;
   }
 }
+
+/* Sheets (sign-in, first visit, confirmations): a bottom sheet on phones, a card in the middle on
+   larger screens. They rise and settle on the same curve as the rest of the app, and leave faster
+   than they arrive. */
+.sheet-backdrop {
+  animation: sheet-fade 0.32s var(--ease) both;
+}
+.sheet-card {
+  animation: sheet-up 0.52s var(--ease) both;
+}
+.sheet-leaving .sheet-backdrop {
+  animation: sheet-fade-out 0.22s var(--ease) both;
+}
+.sheet-leaving .sheet-card {
+  animation: sheet-down 0.26s var(--ease) both;
+}
+@keyframes sheet-fade {
+  from { opacity: 0; }
+}
+@keyframes sheet-fade-out {
+  to { opacity: 0; }
+}
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+}
+@keyframes sheet-down {
+  to { transform: translateY(100%); }
+}
+@media (min-width: 768px) {
+  @keyframes sheet-up {
+    from { opacity: 0; transform: translateY(14px) scale(0.975); }
+  }
+  @keyframes sheet-down {
+    to { opacity: 0; transform: translateY(8px) scale(0.985); }
+  }
+}
+/* A step inside a sheet replacing the one before: a short cross-fade with a small lift. */
+.step-in {
+  animation: step-in 0.36s var(--ease) both;
+}
+@keyframes step-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+/* The ring around a wallet waiting for its owner to approve. */
+.wait-ring {
+  animation: wait-ring 1.8s var(--ease) infinite;
+}
+@keyframes wait-ring {
+  0% { transform: scale(0.92); opacity: 0.7; }
+  70%, 100% { transform: scale(1.45); opacity: 0; }
+}
+.check-draw {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: check-draw 0.5s var(--ease) 0.12s forwards;
+}
+@keyframes check-draw {
+  to { stroke-dashoffset: 0; }
+}
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-backdrop, .sheet-card, .step-in, .wait-ring, .sheet-leaving .sheet-backdrop, .sheet-leaving .sheet-card {
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* A field drawn inside a frame (an input with a button or prefix beside it) shows focus on the
+   frame, not as a second ring inside it. */
+.field-frame:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.field-frame input:focus-visible {
+  outline: none;
+}

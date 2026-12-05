@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { openSignIn } from "@/components/account/open";
 import ReactGridLayout, { useContainerWidth } from "react-grid-layout";
 import { getCompactor } from "react-grid-layout/core";
 import type { HomeState, LayoutItem } from "@/lib/types";
@@ -143,7 +144,11 @@ function clean(layout: LayoutItem[] | undefined): LayoutItem[] {
  * title bar and resized from its corner; changes are saved to the browser at once and to the
  * database when editing ends.
  */
-export function Dashboard({ initial }: { initial: HomeState | null }) {
+export function Dashboard({ initial, account }: { initial: HomeState | null; account: string }) {
+  // Each person's unsaved edits are kept apart in the browser; the local install keeps its old key.
+  const store = account === "local" ? STORE : `${STORE}.${account}`;
+  const saves = account !== "guest" && account !== "waitlist";
+  const [hint, setHint] = useState(false);
   const { width, containerRef, mounted } = useContainerWidth();
   const [layout, setLayout] = useState<LayoutItem[]>(() => {
     const saved = clean(initial?.layout);
@@ -212,7 +217,7 @@ export function Dashboard({ initial }: { initial: HomeState | null }) {
   // A layout edited on this device but not yet saved to the server wins on reload.
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORE);
+      const raw = localStorage.getItem(store);
       if (!raw) return;
       const local = JSON.parse(raw) as HomeState;
       const saved = clean(local.layout);
@@ -221,17 +226,17 @@ export function Dashboard({ initial }: { initial: HomeState | null }) {
     } catch {
       // Private browsing or blocked storage: the server copy is used.
     }
-  }, []);
+  }, [store]);
 
   const persist = useCallback((remote: boolean) => {
     const state = latest.current;
     try {
-      localStorage.setItem(STORE, JSON.stringify(state));
+      localStorage.setItem(store, JSON.stringify(state));
     } catch {
       // ignore
     }
-    if (remote) void fetch("/api/layout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(state) }).catch(() => {});
-  }, []);
+    if (remote && saves) void fetch("/api/layout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(state) }).catch(() => {});
+  }, [store, saves]);
 
   const setConfig = useCallback(
     (key: string, patch: Record<string, string>) => {
@@ -286,6 +291,8 @@ export function Dashboard({ initial }: { initial: HomeState | null }) {
     setEditing(false);
     setAdding(false);
     setTimeout(() => persist(true), 0);
+    // Without an account the layout lives in this browser only: say so, once per visit.
+    if (!saves) setHint(true);
   }
 
   function reset() {
@@ -312,6 +319,17 @@ export function Dashboard({ initial }: { initial: HomeState | null }) {
     <HomeCtx.Provider value={ctx}>
       <div className="mb-3 flex h-8 items-center gap-2">
         <h1 className="text-[15px] font-semibold tracking-[-0.01em]">Home</h1>
+        {hint ? (
+          <span className="step-in hidden items-center gap-2 text-[12.5px] text-muted md:flex">
+            <span className="text-faint">·</span>
+            Saved in this browser.
+            {account === "guest" ? (
+              <button onClick={() => openSignIn("Sign in to keep your layout and watchlist on every device.")} className="font-medium text-fg hover:underline">
+                Sign in to keep it everywhere
+              </button>
+            ) : null}
+          </span>
+        ) : null}
         <div className="relative ml-auto hidden items-center gap-1.5 md:flex">
           {editing ? (
             <>

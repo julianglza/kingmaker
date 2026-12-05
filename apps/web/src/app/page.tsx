@@ -1,11 +1,14 @@
 import { Suspense } from "react";
 import { Dashboard } from "@/components/home/dashboard";
-import { query } from "@/lib/db";
-import type { HomeState } from "@/lib/types";
+import { readHome } from "@/lib/account";
+import { ownerOf, viewer } from "@/lib/viewer";
 
 async function Home() {
-  const rows = await query<{ value: HomeState }>(`select value from app_settings where key = 'home2'`);
-  return <Dashboard initial={rows[0]?.value ?? null} />;
+  const v = await viewer();
+  const initial = await readHome(ownerOf(v), v.kind === "guest");
+  const account = v.kind === "user" ? (v.active ? v.id : "waitlist") : v.kind;
+  // Keyed by account: signing in or out starts the grid fresh from that person's saved layout.
+  return <Dashboard key={account} initial={initial} account={account} />;
 }
 
 export default function HomePage() {

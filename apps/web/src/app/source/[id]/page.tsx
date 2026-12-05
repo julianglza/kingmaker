@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { isAdmin, viewer } from "@/lib/viewer";
 import { Suspense } from "react";
 import { FeedList } from "@/components/feed-list";
 import { Avatar, Pill, Skeleton, Stat, StatStrip } from "@/components/ui";
@@ -37,7 +38,7 @@ async function SourceView({ params }: { params: Promise<{ id: string }> }) {
             </a>
           ) : null}
         </div>
-        <MuteSwitch id={source.id} name={source.name} muted={source.muted} />
+        {isAdmin(await viewer()) ? <MuteSwitch id={source.id} name={source.name} muted={source.muted} /> : null}
       </header>
       {scored ? (
         <Track source={source} />
