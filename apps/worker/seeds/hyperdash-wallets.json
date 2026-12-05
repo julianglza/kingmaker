@@ -1,0 +1,15 @@
+[
+  { "name": "MoneyPrinter2", "address": "0xb2f7374b222a930d20e8d556f33228211d1baf9f", "x": "MoneyPrinter0x" },
+  { "name": "mk4", "address": "0x77375a8c9d13bf79afb2a87f1b0ac1dfd5f5bf66" },
+  { "name": "AguilaTrades", "address": "0x1f250df59a777d61cb8bd043c12970f3afe4f925" },
+  { "name": "Loracle", "address": "0x8def9f50456c6c4e37fa5d3d57f108ed23992dae" },
+  { "name": "MoneyPrinter1", "address": "0xd47587702a91731dc1089b5db0932cf820151a91", "x": "MoneyPrinter0x" },
+  { "name": "KoolKrypto", "address": "0xaf0fdd39e5d92499b0ed9f68693da99c0ec1e92e", "x": "koolkrypto223" },
+  { "name": "WRONGUSER", "address": "0x00897e2d7168165b81558c3cd9257efb007f2410", "x": "wronguser000" },
+  { "name": "Gumshoe", "address": "0x63d7d2e3dd5f00cb9276ad6dc9710807dcc724e6" },
+  { "name": "CL", "address": "0xcb58b8f5ec6d47985f0728465c25a08ef9ad2c7b" },
+  { "name": "solanadoomer", "address": "0xbf732ea04197942783e34730ed6e0f6099575d58", "x": "solanadoomer1" },
+  { "name": "Flood", "address": "0xda744273f80b22412417f7cfe0503f3d721f987d", "x": "ThinkingUSD" },
+  { "name": "The Crypto Nexus", "address": "0xadd12adbbd5db87674b38af99b6dd34dd2a45e0d" },
+  { "name": "threadguy", "address": "0x718cc7ee2ae2493ebf7d454316df6b61f4e1a868", "x": "notthreadguy" }
+]
