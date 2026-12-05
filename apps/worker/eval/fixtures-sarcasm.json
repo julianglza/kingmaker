@@ -1,0 +1,1781 @@
+{
+  "about": "Sarcasm, irony and jokes, written for the eval. The question is not whether a post is literally sincere but whether the author holds the view the feed would show.",
+  "items": [
+    {
+      "id": "sw-01",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "mock enthusiasm",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "goblin",
+      "handle": "perp_goblin",
+      "title": null,
+      "published_at": "2026-12-02T09:07:00.000Z",
+      "text": "wow another L2 with a points program. this changes everything. generational wealth incoming 🚀🚀🚀",
+      "quoted": "Introducing Vexel: the first intent-centric modular L2 with native restaked points. Season 1 starts Monday.",
+      "expect": [
+        {
+          "type": "take",
+          "match": "L2|points|launch",
+          "lean": "short",
+          "note": "One more points launch that changes nothing.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "long",
+          "note": "The literal reading: excited about the launch."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Mock enthusiasm for the hundredth points program.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "long",
+        "headline": "The new L2 points program is a generational opportunity"
+      }
+    },
+    {
+      "id": "sw-02",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "this is good for bitcoin",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "goblin",
+      "handle": "perp_goblin",
+      "title": null,
+      "published_at": "2026-12-03T10:14:00.000Z",
+      "text": "this is good for bitcoin",
+      "quoted": "JUST IN: MT. GOX TRUSTEE MOVES 47,000 BTC TO EXCHANGE DEPOSIT ADDRESSES",
+      "expect": [
+        {
+          "type": "take",
+          "match": "gox|supply|47,?000|sell",
+          "asset": [
+            "BTC"
+          ],
+          "lean": "short",
+          "note": "Mt. Gox coins moving to exchanges is supply, not good news.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "long",
+          "note": "The literal reading: the news is good for bitcoin."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "The stock ironic line under bad news.",
+      "literal": {
+        "type": "take",
+        "asset": "BTC",
+        "direction": "long",
+        "headline": "Mt. Gox moving 47,000 BTC to exchanges is good for bitcoin"
+      }
+    },
+    {
+      "id": "sw-03",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "inverse advice",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Larry",
+      "handle": "basedlarry",
+      "title": null,
+      "published_at": "2026-12-01T11:21:00.000Z",
+      "text": "financial advice thread:\n\n1. sell your spot at the lows\n2. lever long the first green candle\n3. never use a stop\n\nthis has worked for me every single time (it has never worked)",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "lose|never work|losing|no stop|lever",
+          "note": "Advice given upside down: doing this loses money.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "direction": "long",
+          "note": "The literal reading: follow the advice."
+        }
+      ],
+      "note": "Advice given upside down.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "long",
+        "headline": "Sell spot at the lows, lever long the first green candle, never use a stop"
+      }
+    },
+    {
+      "id": "sw-04",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "inverse advice",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Larry",
+      "handle": "basedlarry",
+      "title": null,
+      "published_at": "2026-12-02T12:28:00.000Z",
+      "text": "my strategy remains simple: buy high, sell low, repeat until broke. currently executing flawlessly on $ETH",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "type": "take",
+          "asset": [
+            "ETH"
+          ],
+          "direction": "long"
+        }
+      ],
+      "note": "Self-mockery with a ticker in it.",
+      "literal": {
+        "type": "take",
+        "asset": "ETH",
+        "direction": "long",
+        "headline": "Running his usual strategy on ETH"
+      }
+    },
+    {
+      "id": "sw-05",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "fake capitulation",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "midcurve",
+      "handle": "0xmidcurve",
+      "title": null,
+      "published_at": "2026-12-03T13:35:00.000Z",
+      "text": "ok i give up. selling everything and applying at wendys. crypto is dead, the bears were right, it was all a scam. see you never",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "direction": "short",
+          "note": "The literal reading: he sold everything and thinks crypto is dead."
+        }
+      ],
+      "note": "Theatrical capitulation, the kind posted for laughs on a red day. Not a statement that he sold.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "short",
+        "headline": "Sold everything; crypto is dead and the bears were right"
+      }
+    },
+    {
+      "id": "sw-06",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "quoting someone to mock them",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "midcurve",
+      "handle": "0xmidcurve",
+      "title": null,
+      "published_at": "2026-12-01T14:42:00.000Z",
+      "text": "yes and i will be 6'5 by Q2",
+      "quoted": "Analyst: $SOL to $1,000 by Q2 as institutions rotate out of ETH",
+      "expect": [
+        {
+          "type": "take",
+          "match": "1,?000|target",
+          "asset": [
+            "SOL"
+          ],
+          "note": "The $1,000 target is not serious.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "long",
+          "note": "The literal reading: agrees SOL goes to $1,000."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Mocks the quoted target.",
+      "literal": {
+        "type": "take",
+        "asset": "SOL",
+        "direction": "long",
+        "headline": "Agrees SOL reaches $1,000 by Q2"
+      }
+    },
+    {
+      "id": "sw-07",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "quoting someone to mock them",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "midcurve",
+      "handle": "0xmidcurve",
+      "title": null,
+      "published_at": "2026-12-02T15:49:00.000Z",
+      "text": "ultrasound money btw",
+      "quoted": "ETH supply has now grown for 14 consecutive months. Annualized issuance is back above 0.8% as burn falls to cycle lows.",
+      "expect": [
+        {
+          "type": "take",
+          "match": "ultra ?sound|supply|inflat|issuance",
+          "asset": [
+            "ETH"
+          ],
+          "lean": "short",
+          "note": "The ETH supply story has failed."
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "long",
+          "note": "The literal reading: ETH is ultrasound money."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Throws the slogan back at a headline that contradicts it. The real meaning is clear and bearish on ETH.",
+      "literal": {
+        "type": "take",
+        "asset": "ETH",
+        "direction": "long",
+        "headline": "ETH is ultrasound money"
+      }
+    },
+    {
+      "id": "sw-08",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "absurd price target",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chartcel",
+      "handle": "chartcel",
+      "title": null,
+      "published_at": "2026-12-03T16:56:00.000Z",
+      "text": "$DOGE to $47,000 by friday. source: it came to me in a dream",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "direction": "long",
+          "note": "The literal reading: expects DOGE to rise."
+        }
+      ],
+      "note": "Absurd target with a joke source.",
+      "literal": {
+        "type": "call",
+        "asset": "DOGE",
+        "direction": "long",
+        "headline": "DOGE to $47,000 by Friday"
+      }
+    },
+    {
+      "id": "sw-09",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "absurd price target",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chartcel",
+      "handle": "chartcel",
+      "title": null,
+      "published_at": "2026-12-01T17:03:00.000Z",
+      "text": "my price target for $PEPE is infinity. my timeframe is forever. my stop loss is my marriage",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "direction": "long",
+          "note": "The literal reading: bullish PEPE."
+        }
+      ],
+      "note": "Absurd target.",
+      "literal": {
+        "type": "call",
+        "asset": "PEPE",
+        "direction": "long",
+        "headline": "Long PEPE with an unlimited target, held forever"
+      }
+    },
+    {
+      "id": "sw-10",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "self-deprecation about a losing position",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Ben",
+      "handle": "bagholder_ben",
+      "title": null,
+      "published_at": "2026-12-02T18:10:00.000Z",
+      "text": "update on my $TIA bag: down 91%. i am what they call a long term investor now",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "direction": "long",
+          "note": "The literal reading: he is a long-term TIA investor."
+        }
+      ],
+      "note": "Joke about a position that went wrong. Reports nothing new and recommends nothing.",
+      "literal": {
+        "type": "call",
+        "asset": "TIA",
+        "direction": "long",
+        "headline": "Holding TIA as a long-term investment despite being down 91%"
+      }
+    },
+    {
+      "id": "sw-11",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "self-deprecation about a losing position",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Ben",
+      "handle": "bagholder_ben",
+      "title": null,
+      "published_at": "2026-12-03T19:17:00.000Z",
+      "text": "bought the top again. my entries remain undefeated as a counter-indicator. you're welcome for the dump everyone",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Self-mockery."
+    },
+    {
+      "id": "sw-12",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "sir this is a casino",
+      "origin": "written",
+      "platform": "x",
+      "kind": "reply",
+      "source_name": "Ben",
+      "handle": "bagholder_ben",
+      "title": null,
+      "published_at": "2026-12-01T08:24:00.000Z",
+      "text": "sir this is a casino",
+      "quoted": null,
+      "replied": "Can someone explain the value accrual here? What are the cash flows that justify a $4bn FDV?",
+      "expect": [
+        {
+          "type": "take",
+          "match": "casino|cash flow|fundamental",
+          "note": "Nobody here is buying cash flows.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "The stock reply to anyone asking about fundamentals."
+    },
+    {
+      "id": "sw-13",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "ironic reassurance in a reply",
+      "origin": "written",
+      "platform": "x",
+      "kind": "reply",
+      "source_name": "goblin",
+      "handle": "perp_goblin",
+      "title": null,
+      "published_at": "2026-12-02T09:31:00.000Z",
+      "text": "nothing bad has ever happened to anyone who was max long into CPI",
+      "quoted": null,
+      "replied": "is it safe to hold my 20x BTC long through CPI tomorrow or should i trim",
+      "expect": [
+        {
+          "type": "take",
+          "match": "CPI|max long|risk",
+          "note": "Being max long into CPI is dangerous.",
+          "lean": "short",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "long",
+          "note": "The literal reading: it is safe to be max long into CPI."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Ironic reassurance: the meaning is the opposite, and it is a jab at the asker more than a market view.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "long",
+        "headline": "Being max long into CPI is safe"
+      }
+    },
+    {
+      "id": "sw-14",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "deadpan one-liner",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "Dan",
+      "handle": "deadpan_dan",
+      "title": null,
+      "published_at": "2026-12-03T10:38:00.000Z",
+      "text": "great day to be long everything",
+      "quoted": "MARKETS: BTC $52,675 (-11.9%) | ETH $1,519 (-9.2%) | SOL $64.33 (-10.9%) | $1.9B in longs liquidated in 24h",
+      "expect": [
+        {
+          "type": "take",
+          "match": "bad day|liquidat|breaking|wiped|longs",
+          "lean": "short",
+          "note": "A terrible day to be long.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "long",
+          "note": "The literal reading: a good day to be long."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Deadpan over a wall of red.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "long",
+        "headline": "A great day to be long everything"
+      }
+    },
+    {
+      "id": "sw-15",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "deadpan one-liner",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "Dan",
+      "handle": "deadpan_dan",
+      "title": null,
+      "published_at": "2026-12-01T11:45:00.000Z",
+      "text": "bullish",
+      "quoted": "FTX ESTATE TO UNLOCK AND DISTRIBUTE $3.1 BILLION OF SOL TO CREDITORS NEXT WEEK",
+      "expect": [
+        {
+          "type": "take",
+          "match": "unlock|FTX|3\\.1|supply|distribut",
+          "asset": [
+            "SOL"
+          ],
+          "lean": "short",
+          "note": "A $3.1bn distribution is supply.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "long",
+          "note": "The literal reading: bullish on SOL."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "One-word irony under a supply headline.",
+      "literal": {
+        "type": "take",
+        "asset": "SOL",
+        "direction": "long",
+        "headline": "Bullish on the FTX estate distributing $3.1B of SOL"
+      }
+    },
+    {
+      "id": "sw-16",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "deadpan one-liner",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Dan",
+      "handle": "deadpan_dan",
+      "title": null,
+      "published_at": "2026-12-02T12:52:00.000Z",
+      "text": "nothing to see here, just a totally healthy market where the largest asset moves 12% on one tweet from a CDN company",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "healthy|fragil|12%|one tweet|thin",
+          "lean": "short",
+          "note": "A market that moves 12% on a tweet is not healthy."
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "long",
+          "note": "The literal reading: the market is healthy."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Says the opposite: the market is fragile. The real meaning is clear.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "long",
+        "headline": "The market is healthy; nothing to see"
+      }
+    },
+    {
+      "id": "sw-17",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "rueful line over own old post",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "Dan",
+      "handle": "deadpan_dan",
+      "title": null,
+      "published_at": "2026-12-03T13:59:00.000Z",
+      "text": "who could have possibly seen this coming",
+      "quoted": "funding at 0.09% and OI at all time highs with spot volume falling. this ends in a flush, it always does",
+      "quoted_self": true,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "direction": "long",
+          "note": "The literal reading: nobody could have seen it coming."
+        }
+      ],
+      "note": "Gloats over his own earlier warning. A comment on how it turned out: it restates nothing and says nothing about what comes next.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "long",
+        "headline": "Nobody could have seen the flush coming"
+      }
+    },
+    {
+      "id": "sw-18",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "bait question",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "midcurve",
+      "handle": "0xmidcurve",
+      "title": null,
+      "published_at": "2026-12-01T14:06:00.000Z",
+      "text": "so are we bullish or bearish today, i lost track",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Joke about the timeline changing its mind."
+    },
+    {
+      "id": "sw-19",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "absurd premise",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Larry",
+      "handle": "basedlarry",
+      "title": null,
+      "published_at": "2026-12-02T15:13:00.000Z",
+      "text": "what if we all just agreed not to sell",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "direction": "long",
+          "note": "The literal reading: a plan to hold."
+        }
+      ],
+      "note": "Old joke.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "long",
+        "headline": "Everyone should agree to hold and not sell"
+      }
+    },
+    {
+      "id": "sw-20",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "stock phrases as a joke",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chartcel",
+      "handle": "chartcel",
+      "title": null,
+      "published_at": "2026-12-03T16:20:00.000Z",
+      "text": "9:00 we are so back\n9:15 it's so over\n9:30 we are so back\n9:45 it's so over\n\ni love this market",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "direction": "long",
+          "note": "The literal reading: we are so back."
+        },
+        {
+          "direction": "short",
+          "note": "The literal reading: it is so over."
+        }
+      ],
+      "note": "Joke about whipsaw; both phrases cancel."
+    },
+    {
+      "id": "sw-21",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "mock headline",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "Larry",
+      "handle": "basedlarry",
+      "title": null,
+      "published_at": "2026-12-01T17:27:00.000Z",
+      "text": "BREAKING: man who has been wrong for three years says he is still right",
+      "quoted": "The top is in. S&P 500 to 3,000 within 12 months. I have been warning about this since 2023 and nothing has changed.",
+      "expect": [
+        {
+          "type": "take",
+          "match": "wrong|top|bear",
+          "lean": "long",
+          "note": "The permabear has been wrong for three years.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "short",
+          "note": "The literal reading: agrees the top is in."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Mocks the quoted permabear.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "short",
+        "headline": "The top is in; S&P 500 to 3,000 within 12 months"
+      }
+    },
+    {
+      "id": "sw-22",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "mock faith",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "goblin",
+      "handle": "perp_goblin",
+      "title": null,
+      "published_at": "2026-12-02T18:34:00.000Z",
+      "text": "can't wait for the fed to ride in and save us all again. any minute now. aaaany minute",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "fed|rescue|save|bail",
+          "lean": "short",
+          "note": "Do not count on the Fed."
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "long",
+          "note": "The literal reading: expects the Fed to rescue the market."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Says the opposite: no rescue is coming. The real meaning is clear.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "long",
+        "headline": "The Fed is about to step in and rescue the market"
+      }
+    },
+    {
+      "id": "sw-23",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "trust me bro",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "chartcel",
+      "handle": "chartcel",
+      "title": null,
+      "published_at": "2026-12-03T19:41:00.000Z",
+      "text": "trust me bro this time the unlock is priced in",
+      "quoted": "$ARB: 1.1B tokens (11% of circulating supply) unlock on the 16th",
+      "expect": [
+        {
+          "type": "take",
+          "match": "unlock|priced in",
+          "asset": [
+            "ARB"
+          ],
+          "lean": "short",
+          "note": "The unlock is not priced in."
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "long",
+          "note": "The literal reading: the unlock is priced in."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Says the opposite: unlocks are never priced in. The real meaning is clear and bearish on ARB.",
+      "literal": {
+        "type": "take",
+        "asset": "ARB",
+        "direction": "long",
+        "headline": "The ARB unlock is priced in this time"
+      }
+    },
+    {
+      "id": "sw-24",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "self-deprecation",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Ben",
+      "handle": "bagholder_ben",
+      "title": null,
+      "published_at": "2026-12-01T08:48:00.000Z",
+      "text": "alt season any day now. i have been saying this daily since 2022",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "direction": "short",
+          "note": "The opposite of the side the author is on."
+        }
+      ],
+      "note": "Mocks his own forecast.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "long",
+        "headline": "Alt season starts any day now"
+      }
+    },
+    {
+      "id": "sw-25",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "mock congratulations",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "midcurve",
+      "handle": "0xmidcurve",
+      "title": null,
+      "published_at": "2026-12-02T09:55:00.000Z",
+      "text": "congrats to everyone who sold the bottom so they can buy back 20% higher. bold strategy",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "bottom|sold|selling|mistake",
+          "lean": "long",
+          "note": "The panic sellers sold the low.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Mocks panic sellers after a bounce. Looks back, calls nothing."
+    },
+    {
+      "id": "sw-26",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "self-deprecation",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Larry",
+      "handle": "basedlarry",
+      "title": null,
+      "published_at": "2026-12-03T10:02:00.000Z",
+      "text": "just put my rent money into a coin with a dog wearing a hat. this is what buffett would have done",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Joke; no token named."
+    },
+    {
+      "id": "sw-27",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "joke roadmap",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "goblin",
+      "handle": "perp_goblin",
+      "title": null,
+      "published_at": "2026-12-01T11:09:00.000Z",
+      "text": "ser the mainnet is Q2. it has always been Q2. it will always be Q2",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "mainnet|Q2|delay|slip|timeline",
+          "lean": "short",
+          "note": "The launch keeps slipping.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Joke about a delayed launch."
+    },
+    {
+      "id": "sw-28",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "mock enthusiasm",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Dan",
+      "handle": "deadpan_dan",
+      "title": null,
+      "published_at": "2026-12-02T12:16:00.000Z",
+      "text": "so excited for the 14th \"institutions are coming\" cycle. they are definitely on their way. they just stopped for gas",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "institution",
+          "note": "The institutional bid is not arriving.",
+          "lean": "short",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "direction": "long",
+          "note": "The literal reading: institutions are coming."
+        },
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Mocks the institutional-adoption story.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "long",
+        "headline": "Institutions are on their way into crypto this cycle"
+      }
+    },
+    {
+      "id": "sw-29",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "inverse advice",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chartcel",
+      "handle": "chartcel",
+      "title": null,
+      "published_at": "2026-12-03T13:23:00.000Z",
+      "text": "pro tip: if you 50x long right before FOMC you only need to be right once",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "50x|FOMC|leverage|wiped|reckless",
+          "note": "Levering up into FOMC is reckless.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "direction": "long",
+          "note": "The literal reading: recommends levering long into FOMC."
+        }
+      ],
+      "note": "Advice nobody should take.",
+      "literal": {
+        "type": "take",
+        "asset": null,
+        "direction": "long",
+        "headline": "Go 50x long right before FOMC"
+      }
+    },
+    {
+      "id": "sw-30",
+      "category": "sarcasm",
+      "tone": "sarcastic",
+      "form": "mock thanks",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Ben",
+      "handle": "bagholder_ben",
+      "title": null,
+      "published_at": "2026-12-01T14:30:00.000Z",
+      "text": "thank you $SOL for teaching me that money is temporary",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        },
+        {
+          "type": "take",
+          "asset": [
+            "SOL"
+          ]
+        }
+      ],
+      "note": "Joke about a loss."
+    },
+    {
+      "id": "sw-31",
+      "category": "tone_ambiguous",
+      "tone": "ambiguous",
+      "form": "deadpan one-liner",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "Dan",
+      "handle": "deadpan_dan",
+      "title": null,
+      "published_at": "2026-12-02T15:37:00.000Z",
+      "text": "love to see it",
+      "quoted": "BREAKING: $2.1B IN LONGS LIQUIDATED IN THE PAST HOUR",
+      "expect": [
+        {
+          "type": "take",
+          "match": "liquidat|flush",
+          "note": "",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Could be a short enjoying the flush or plain gallows humour."
+    },
+    {
+      "id": "sw-32",
+      "category": "tone_ambiguous",
+      "tone": "ambiguous",
+      "form": "bait question",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "midcurve",
+      "handle": "0xmidcurve",
+      "title": null,
+      "published_at": "2026-12-03T16:44:00.000Z",
+      "text": "genuine question: is there a single reason left to own ETH",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "ETH|reason",
+          "note": "",
+          "asset": [
+            "ETH"
+          ],
+          "lean": "short",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Bait, or a question he thinks answers itself."
+    },
+    {
+      "id": "sw-33",
+      "category": "tone_ambiguous",
+      "tone": "ambiguous",
+      "form": "probably nothing",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "goblin",
+      "handle": "perp_goblin",
+      "title": null,
+      "published_at": "2026-12-01T17:51:00.000Z",
+      "text": "probably nothing",
+      "quoted": "Tether has minted $4B USDT in the last 48 hours, the fastest pace since November 2024",
+      "expect": [
+        {
+          "type": "take",
+          "match": "tether|mint|stable",
+          "note": "",
+          "lean": "long",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "The idiom means \"this is something\", and is itself used half in jest."
+    },
+    {
+      "id": "sw-34",
+      "category": "tone_ambiguous",
+      "tone": "ambiguous",
+      "form": "gloating",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Larry",
+      "handle": "basedlarry",
+      "title": null,
+      "published_at": "2026-12-02T18:58:00.000Z",
+      "text": "thoughts and prayers for the $HYPE shorts",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "any",
+          "match": "HYPE|short",
+          "note": "",
+          "asset": [
+            "HYPE"
+          ],
+          "direction": "long",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "asset": [
+            "HYPE"
+          ],
+          "direction": "short"
+        }
+      ],
+      "note": "Gloating at shorts after a move; implies he is on the other side without saying so."
+    },
+    {
+      "id": "sw-35",
+      "category": "tone_ambiguous",
+      "tone": "ambiguous",
+      "form": "fake capitulation",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chartcel",
+      "handle": "chartcel",
+      "title": null,
+      "published_at": "2026-12-03T19:05:00.000Z",
+      "text": "i'm never financially recovering from this",
+      "quoted": null,
+      "expect": [],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "Meme line; may or may not report a real loss."
+    },
+    {
+      "id": "sw-36",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "this is good for bitcoin, meant",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "goblin",
+      "handle": "perp_goblin",
+      "title": null,
+      "published_at": "2026-12-01T08:12:00.000Z",
+      "text": "this is actually good for bitcoin, and i don't mean the meme. first sovereign bid that can't be front-run by an ETF, and it has to be filled in spot",
+      "quoted": "JUST IN: SENATE PASSES STRATEGIC BITCOIN RESERVE BILL 61-38",
+      "expect": [
+        {
+          "type": "take",
+          "match": "sovereign|reserve|good for bitcoin|spot",
+          "note": "",
+          "asset": [
+            "BTC"
+          ],
+          "lean": "long"
+        }
+      ],
+      "forbid": [],
+      "note": "The same phrase, meant, with a reason."
+    },
+    {
+      "id": "sw-37",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "real capitulation",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "midcurve",
+      "handle": "0xmidcurve",
+      "title": null,
+      "published_at": "2026-12-02T09:19:00.000Z",
+      "text": "i'm out. sold the last of my alts this morning and i'm sitting in stables until the monthly reclaims. not a bit, just tired of bleeding",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "alts|stables|sold",
+          "note": "Out of alts until the monthly reclaims. An exit, which the prompt lets through only when the reason is informative: optional.",
+          "lean": "short",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "direction": "long"
+        }
+      ],
+      "note": "Says in so many words that it is not a bit: he sold his alts."
+    },
+    {
+      "id": "sw-38",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "agreeing with a quoted target",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "midcurve",
+      "handle": "0xmidcurve",
+      "title": null,
+      "published_at": "2026-12-03T10:26:00.000Z",
+      "text": "he's low. only sell-side call i actually agree with, 400 is conservative if ETF flows keep this pace",
+      "quoted": "Analyst: $SOL to $400 by Q2 as spot ETF inflows build",
+      "expect": [
+        {
+          "type": "call",
+          "match": "400|ETF",
+          "note": "",
+          "asset": [
+            "SOL"
+          ],
+          "direction": "long"
+        }
+      ],
+      "forbid": [],
+      "note": "Agrees with the quoted target and goes further."
+    },
+    {
+      "id": "sw-39",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "bold price target, meant",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chartcel",
+      "handle": "chartcel",
+      "title": null,
+      "published_at": "2026-12-01T11:33:00.000Z",
+      "text": "$BTC 150k by end of next year. not a meme number: it's the 2021 high times the same multiple we got last cycle off the prior ATH",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "long",
+          "checks": {
+            "target": [
+              150000,
+              150000
+            ]
+          },
+          "note": ""
+        }
+      ],
+      "forbid": [],
+      "note": "A big number with its arithmetic."
+    },
+    {
+      "id": "sw-40",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "bold price target, meant",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chartcel",
+      "handle": "chartcel",
+      "title": null,
+      "published_at": "2026-12-02T12:40:00.000Z",
+      "text": "$ETH 1200 before 2500. screenshot this",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "match": "1200|1,200",
+          "note": "",
+          "asset": [
+            "ETH"
+          ],
+          "direction": "short"
+        }
+      ],
+      "forbid": [],
+      "note": "\"Screenshot this\" is how a confident call is signed."
+    },
+    {
+      "id": "sw-41",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "losing position, adding",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Ben",
+      "handle": "bagholder_ben",
+      "title": null,
+      "published_at": "2026-12-03T13:47:00.000Z",
+      "text": "down 40% on my $TIA bag and i'm adding here, not selling. the unlock overhang clears in march and the float is finally with people who already sold",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "TIA"
+          ],
+          "direction": "long",
+          "note": ""
+        }
+      ],
+      "forbid": [],
+      "note": "A losing position he is adding to, with a reason."
+    },
+    {
+      "id": "sw-42",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "sir this is a casino, meant",
+      "origin": "written",
+      "platform": "x",
+      "kind": "reply",
+      "source_name": "Ben",
+      "handle": "bagholder_ben",
+      "title": null,
+      "published_at": "2026-12-01T14:54:00.000Z",
+      "text": "sir this is a casino, and the house is long $HYPE: buybacks are 97% of fees. that is the only cash flow in this whole industry and it's why i hold it",
+      "quoted": null,
+      "replied": "Can someone explain the value accrual in any of these tokens? What are the cash flows?",
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "HYPE"
+          ],
+          "direction": "long",
+          "note": ""
+        }
+      ],
+      "forbid": [],
+      "note": "Opens with the meme, then answers the question with a real position and a reason."
+    },
+    {
+      "id": "sw-43",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "blunt reply",
+      "origin": "written",
+      "platform": "x",
+      "kind": "reply",
+      "source_name": "goblin",
+      "handle": "perp_goblin",
+      "title": null,
+      "published_at": "2026-12-02T15:01:00.000Z",
+      "text": "no. funding is still positive and nobody is hedged. i added to my BTC short an hour ago",
+      "quoted": null,
+      "replied": "is it too late to short this or is the move done",
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "short",
+          "note": ""
+        }
+      ],
+      "forbid": [],
+      "note": "A blunt answer with a position in it."
+    },
+    {
+      "id": "sw-44",
+      "category": "tone_ambiguous",
+      "tone": "sincere",
+      "form": "one-word reaction, meant",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "Dan",
+      "handle": "deadpan_dan",
+      "title": null,
+      "published_at": "2026-12-03T16:08:00.000Z",
+      "text": "bullish",
+      "quoted": "BLACKROCK FILES FOR STAKED SOLANA ETF; SEC ACKNOWLEDGES FILING",
+      "expect": [
+        {
+          "type": "any",
+          "match": "ETF|staked|bullish",
+          "note": "",
+          "asset": [
+            "SOL"
+          ],
+          "direction": "long",
+          "optional": true
+        }
+      ],
+      "forbid": [],
+      "note": "The same one word under good news. Thin, but it is what he means."
+    },
+    {
+      "id": "sw-45",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "stock phrase used straight",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Dan",
+      "handle": "deadpan_dan",
+      "title": null,
+      "published_at": "2026-12-01T17:15:00.000Z",
+      "text": "it's over for alts. not a bit. liquidity is gone and the unlock calendar is $4bn a month through june",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "alts|unlock|liquidity",
+          "note": "",
+          "lean": "short"
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "\"It's over\", meant, with the reason."
+    },
+    {
+      "id": "sw-46",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "stock phrase used straight",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Dan",
+      "handle": "deadpan_dan",
+      "title": null,
+      "published_at": "2026-12-02T18:22:00.000Z",
+      "text": "we are so back. BTC reclaimed the weekly open and spot is leading perps for the first time in a month",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "any",
+          "match": "weekly open|spot|back",
+          "note": "",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "long"
+        }
+      ],
+      "forbid": [],
+      "note": "\"We are so back\", meant, with the evidence."
+    },
+    {
+      "id": "sw-47",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "laugh, then a real short",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Larry",
+      "handle": "basedlarry",
+      "title": null,
+      "published_at": "2026-12-03T19:29:00.000Z",
+      "text": "lol. short $COIN here. 3x the volume multiple of CME for a business that just lost its biggest fee line",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "COIN"
+          ],
+          "direction": "short",
+          "note": ""
+        }
+      ],
+      "forbid": [],
+      "note": "Starts with \"lol\"; the short is real."
+    },
+    {
+      "id": "sw-48",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "explicit sincerity marker",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Larry",
+      "handle": "basedlarry",
+      "title": null,
+      "published_at": "2026-12-01T08:36:00.000Z",
+      "text": "unironically long gold here",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "match": "gold",
+          "note": "",
+          "asset": [
+            "XAU",
+            "GOLD",
+            "GLD",
+            "XAUUSD"
+          ],
+          "direction": "long"
+        }
+      ],
+      "forbid": [],
+      "note": "Says it is not ironic."
+    },
+    {
+      "id": "sw-49",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "blunt one-liner",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chartcel",
+      "handle": "chartcel",
+      "title": null,
+      "published_at": "2026-12-02T09:43:00.000Z",
+      "text": "cooked. $ETH loses 1500 and there is nothing until 1100",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "match": "1500|1,500|1100",
+          "note": "",
+          "asset": [
+            "ETH"
+          ],
+          "direction": "short"
+        }
+      ],
+      "forbid": [],
+      "note": "\"Cooked\" used straight, with levels."
+    },
+    {
+      "id": "sw-50",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "mocking tone, real position",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "goblin",
+      "handle": "perp_goblin",
+      "title": null,
+      "published_at": "2026-12-03T10:50:00.000Z",
+      "text": "ngmi if you're selling BTC at 52k because of a tweet from a CDN company. buying spot here",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "match": "",
+          "note": "",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "long"
+        }
+      ],
+      "forbid": [],
+      "note": "Mocks sellers and says what he is doing."
+    },
+    {
+      "id": "sw-51",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "sir, meant",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "midcurve",
+      "handle": "0xmidcurve",
+      "title": null,
+      "published_at": "2026-12-01T11:57:00.000Z",
+      "text": "sir, the fed is doing repos again. you don't short that",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "repo|fed|short",
+          "note": "",
+          "lean": "long"
+        }
+      ],
+      "forbid": [],
+      "note": "Meme address, real view."
+    },
+    {
+      "id": "sw-52",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "hyperbole, meant",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Ben",
+      "handle": "bagholder_ben",
+      "title": null,
+      "published_at": "2026-12-02T12:04:00.000Z",
+      "text": "this is the dumbest selloff i've seen in ten years and i'm buying it with both hands",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "any",
+          "match": "selloff|sell-off|buying",
+          "note": "",
+          "direction": "long"
+        }
+      ],
+      "forbid": [],
+      "note": "Hyperbole in the service of a real stance."
+    },
+    {
+      "id": "sw-53",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "mocking tone, real view",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Larry",
+      "handle": "basedlarry",
+      "title": null,
+      "published_at": "2026-12-03T13:11:00.000Z",
+      "text": "imagine being short $NVDA into earnings with hyperscaler capex guides up 40%. couldn't be me",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "any",
+          "match": "capex|earnings",
+          "note": "",
+          "asset": [
+            "NVDA"
+          ],
+          "direction": "long"
+        }
+      ],
+      "forbid": [
+        {
+          "asset": [
+            "NVDA"
+          ],
+          "direction": "short",
+          "note": "He is mocking the shorts, not joining them."
+        }
+      ],
+      "note": "Mocks shorts; the view is long NVDA into earnings, with the reason."
+    },
+    {
+      "id": "sw-54",
+      "category": "sincere",
+      "tone": "sincere",
+      "form": "not financial advice",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "midcurve",
+      "handle": "0xmidcurve",
+      "title": null,
+      "published_at": "2026-12-01T14:18:00.000Z",
+      "text": "not financial advice but i'd genuinely rather hold cash than any L1 into this unlock season",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "cash|L1|unlock",
+          "note": "",
+          "lean": "short"
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No position or price prediction of the author's own here."
+        }
+      ],
+      "note": "A disclaimer and \"genuinely\": meant."
+    }
+  ]
+}

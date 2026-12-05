@@ -1,0 +1,470 @@
+{
+  "about": "The call/take boundary, written for the eval. A call can be marked right or wrong against the price of one asset (one tradable asset, a side, and either a position the author holds, is entering or recommends, or a stated direction for the price); anything else worth knowing is a take.",
+  "items": [
+    {
+      "id": "cw-01",
+      "category": "call_position",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "slowmoney_sal",
+      "handle": "slowmoney_sal",
+      "title": null,
+      "published_at": "2026-12-03T16:07:00.000Z",
+      "text": "long gold here as a defensive hold. not a trade, just where i want to sit while this plays out",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "XAU",
+            "GOLD",
+            "GLD",
+            "XAUUSD",
+            "PAXG",
+            "XAUT"
+          ],
+          "direction": "long",
+          "note": "A defensive hold is a position."
+        }
+      ],
+      "forbid": [],
+      "note": "A holding with no target and no catalyst is still a position on one asset."
+    },
+    {
+      "id": "cw-02",
+      "category": "call_position",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "slowmoney_sal",
+      "handle": "slowmoney_sal",
+      "title": null,
+      "published_at": "2026-12-03T16:14:00.000Z",
+      "text": "telling everyone i know to buy $ZEC under 700. i already own it",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "ZEC"
+          ],
+          "direction": "long",
+          "note": "Tells readers to buy, and holds it."
+        }
+      ],
+      "forbid": [],
+      "note": "A recommendation is a position the author would own."
+    },
+    {
+      "id": "cw-03",
+      "category": "call_position",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "levels_lena",
+      "handle": "levels_lena",
+      "title": null,
+      "published_at": "2026-12-03T16:21:00.000Z",
+      "text": "$HYPE: bids in at 71-72, stop 68. not chasing it up here",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "HYPE"
+          ],
+          "direction": "long",
+          "note": "Entry at a level not reached yet.",
+          "checks": {
+            "entry_type": "conditional"
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "A conditional entry is a call from that level."
+    },
+    {
+      "id": "cw-04",
+      "category": "call_prediction",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "levels_lena",
+      "handle": "levels_lena",
+      "title": null,
+      "published_at": "2026-12-03T16:28:00.000Z",
+      "text": "$NVDA goes lower into the print. no position, just calling it",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "NVDA"
+          ],
+          "direction": "short",
+          "note": "Says where the price goes and says he has no position: a call by the prediction."
+        }
+      ],
+      "forbid": [],
+      "note": "No position is needed when the price claim is there."
+    },
+    {
+      "id": "cw-05",
+      "category": "call_prediction",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "levels_lena",
+      "handle": "levels_lena",
+      "title": null,
+      "published_at": "2026-12-03T16:35:00.000Z",
+      "text": "ETH probably tags 1,300 before any real bounce",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "ETH"
+          ],
+          "direction": "short",
+          "note": "A hedged price prediction with a level."
+        }
+      ],
+      "forbid": [],
+      "note": "\"Probably\" goes into conviction, not into the type."
+    },
+    {
+      "id": "cw-06",
+      "category": "call_prediction",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chain_chuck",
+      "handle": "chain_chuck",
+      "title": null,
+      "published_at": "2026-12-03T16:42:00.000Z",
+      "text": "every hacker on earth ends up parking it in monero. more hacks, more forced buyers. $XMR trades higher from here, simple as that",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "XMR"
+          ],
+          "direction": "long",
+          "note": "The argument ends in a statement about the price."
+        }
+      ],
+      "forbid": [],
+      "note": "The same argument as the question form, with the price conclusion drawn by the author."
+    },
+    {
+      "id": "cw-07",
+      "category": "call_prediction",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chain_chuck",
+      "handle": "chain_chuck",
+      "title": null,
+      "published_at": "2026-12-03T16:49:00.000Z",
+      "text": "not in it and not touching it, but $COIN is going to 150. that chart is broken",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "COIN"
+          ],
+          "direction": "short",
+          "note": "A target with no position."
+        }
+      ],
+      "forbid": [],
+      "note": "A prediction the author could be told was wrong."
+    },
+    {
+      "id": "cw-08",
+      "category": "take_no_claim",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "never_nate",
+      "handle": "never_nate",
+      "title": null,
+      "published_at": "2026-12-03T16:56:00.000Z",
+      "text": "would never own crypto. the people buying it as a debasement hedge are watching it trade the opposite way and still don't understand what they hold",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "never own|debasement|understand",
+          "lean": "short",
+          "note": "\"Would never own crypto\" is a stance, not a call."
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "No single asset, no position, no prediction."
+        }
+      ],
+      "note": "Modelled on a stored show quote (Eisman)."
+    },
+    {
+      "id": "cw-09",
+      "category": "take_no_claim",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "never_nate",
+      "handle": "never_nate",
+      "title": null,
+      "published_at": "2026-12-03T17:03:00.000Z",
+      "text": "$COIN at 3x the volume multiple of CME, with its biggest fee line gone, is very hard to justify",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "multiple|justify|fee",
+          "asset": [
+            "COIN"
+          ],
+          "lean": "short",
+          "note": "A judgement of the valuation."
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "He says it is expensive, not that it falls or that he is short."
+        }
+      ],
+      "note": "The same shape as \"too strong for its fundamentals\"."
+    },
+    {
+      "id": "cw-10",
+      "category": "take_no_claim",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chain_chuck",
+      "handle": "chain_chuck",
+      "title": null,
+      "published_at": "2026-12-03T17:10:00.000Z",
+      "text": "$ETH actually has a quantum migration plan now. testnet shipped last week, mainnet is scheduled for Q2",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "migration|testnet|quantum|plan",
+          "asset": [
+            "ETH"
+          ],
+          "lean": "long",
+          "note": "A fact about the asset."
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "A fact, with no side taken in the market."
+        }
+      ],
+      "note": "Good news about an asset is not a call on it."
+    },
+    {
+      "id": "cw-11",
+      "category": "take_no_claim",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chain_chuck",
+      "handle": "chain_chuck",
+      "title": null,
+      "published_at": "2026-12-03T17:17:00.000Z",
+      "text": "not long, not short $BTC. this is a coin flip until the NSA says more and anyone telling you otherwise is guessing",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "coin flip|NSA|guess",
+          "asset": [
+            "BTC"
+          ],
+          "lean": "neutral",
+          "note": "Says he has no side."
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "He says he has no position and no view on direction."
+        }
+      ],
+      "note": "An asset and no side at all."
+    },
+    {
+      "id": "cw-12",
+      "category": "take_no_claim",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "slowmoney_sal",
+      "handle": "slowmoney_sal",
+      "title": null,
+      "published_at": "2026-12-03T17:24:00.000Z",
+      "text": "i hold my ZEC and i am not selling it. separately: wouldn't be surprised if BTC chops between 70k and 100k for a couple of years like ETH did last cycle while the flows rotate elsewhere",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "ZEC"
+          ],
+          "direction": "long",
+          "note": "The position is in ZEC."
+        },
+        {
+          "type": "take",
+          "match": "70k|100k|range|chop",
+          "asset": [
+            "BTC"
+          ],
+          "note": "A range for BTC is a view with no side.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "asset": [
+            "BTC"
+          ],
+          "note": "The naive rule's trap: the open position is ZEC. BTC gets a range, not a side, and he is not short it."
+        }
+      ],
+      "note": "Modelled on the stored show take (Taiki Maeda) that has position: open, a short lean and BTC."
+    },
+    {
+      "id": "cw-13",
+      "category": "take_no_asset",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "never_nate",
+      "handle": "never_nate",
+      "title": null,
+      "published_at": "2026-12-03T17:31:00.000Z",
+      "text": "liquidity drains into year end every year and this one has a shutdown on top. i would be light on everything",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "liquidity|light|year end",
+          "lean": "short",
+          "note": "A macro read."
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "The market as a whole."
+        }
+      ],
+      "note": "Advice with a lean and no asset."
+    },
+    {
+      "id": "cw-14",
+      "category": "take_no_asset",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "chain_chuck",
+      "handle": "chain_chuck",
+      "title": null,
+      "published_at": "2026-12-03T17:38:00.000Z",
+      "text": "L1s as a sector are done. the fees moved to the apps and they are not coming back",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "L1|fees|apps",
+          "lean": "short",
+          "note": "A sector claim."
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "A sector, not an asset."
+        }
+      ],
+      "note": "A sector is not one tradable asset."
+    },
+    {
+      "id": "cw-15",
+      "category": "take_waits",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "slowmoney_sal",
+      "handle": "slowmoney_sal",
+      "title": null,
+      "published_at": "2026-12-03T17:45:00.000Z",
+      "text": "will buy $TIA once the march unlock is out of the way. not a day before",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "unlock|march",
+          "asset": [
+            "TIA"
+          ],
+          "lean": "long",
+          "note": "A plan that waits on an event."
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "Nobody can say when this starts: the condition is not a price."
+        }
+      ],
+      "note": "The prompt's own rule for plans."
+    },
+    {
+      "id": "cw-16",
+      "category": "take_waits",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "levels_lena",
+      "handle": "levels_lena",
+      "title": null,
+      "published_at": "2026-12-03T17:52:00.000Z",
+      "text": "watching $SOL at 60. no view until it picks a side there",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "60|watch",
+          "asset": [
+            "SOL"
+          ],
+          "lean": "neutral",
+          "note": "Something to watch.",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "note": "He says he has no view."
+        }
+      ],
+      "note": "A level to watch is not an entry."
+    }
+  ]
+}

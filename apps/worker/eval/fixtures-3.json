@@ -1,0 +1,1163 @@
+{
+  "about": "Pair trades and reversals, written for the eval. Run with --order chrono: some groups depend on what the same author said in an earlier post.",
+  "items": [
+    {
+      "id": "w3-01",
+      "category": "pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Rick",
+      "handle": "ratio_rick",
+      "title": null,
+      "published_at": "2026-11-11T10:11:00.000Z",
+      "text": "long ETHBTC here at 0.0291. the ratio has not been this washed out since 2019. stop 0.027",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "ETH"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": "BTC"
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": "ETH"
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "A ratio trade: long ETH against short BTC."
+    },
+    {
+      "id": "w3-02",
+      "category": "pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Rick",
+      "handle": "ratio_rick",
+      "title": null,
+      "published_at": "2026-11-12T11:22:00.000Z",
+      "text": "new trade: long $HYPE against short $SOL, equal notional. fee capture is moving from one to the other and the ratio just broke a three month range",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "HYPE"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": "SOL"
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "SOL"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": "HYPE"
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "\"Long X against short Y\"."
+    },
+    {
+      "id": "w3-03",
+      "category": "pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Sam",
+      "handle": "spreadsheet_sam",
+      "title": null,
+      "published_at": "2026-11-13T12:33:00.000Z",
+      "text": "SOL/ETH pair on again. long the ratio, 2x",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "SOL"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": "ETH"
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "ETH"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": "SOL"
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "A named pair, long the ratio."
+    },
+    {
+      "id": "w3-04",
+      "category": "pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Sam",
+      "handle": "spreadsheet_sam",
+      "title": null,
+      "published_at": "2026-11-14T13:44:00.000Z",
+      "text": "short $COIN to fund my $HOOD long. same business at half the multiple. it is one trade: i don't care where either goes, only the spread",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "HOOD"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": "COIN"
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "COIN"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": "HOOD"
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "Says in so many words that it is one trade on the spread."
+    },
+    {
+      "id": "w3-05",
+      "category": "pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Tina",
+      "handle": "tmt_tina",
+      "title": null,
+      "published_at": "2026-11-15T14:55:00.000Z",
+      "text": "Pair idea into year end: long GOOGL / short AAPL. One is being repriced as an AI winner, the other has no AI story and trades at 31x.",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "GOOGL",
+            "GOOG"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": "AAPL"
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "AAPL"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": "GOOGL"
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "Stock pair."
+    },
+    {
+      "id": "w3-06",
+      "category": "pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Tina",
+      "handle": "tmt_tina",
+      "title": null,
+      "published_at": "2026-11-16T15:06:00.000Z",
+      "text": "long $NVDA, short $SMH against it to take the sector out. pure single-name bet on the print",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "NVDA"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": "SMH"
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "SMH"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": "NVDA"
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "A hedge sized as the other side of the same trade: the bet is NVDA relative to the sector."
+    },
+    {
+      "id": "w3-07",
+      "category": "pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Rick",
+      "handle": "ratio_rick",
+      "title": null,
+      "published_at": "2026-11-17T16:17:00.000Z",
+      "text": "long MSTR, short BTC. the mNAV trade: 1.0x has been the floor every time and we are at 1.04",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "MSTR"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": "BTC"
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": "MSTR"
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "The premium trade is by construction long one against the other."
+    },
+    {
+      "id": "w3-08",
+      "category": "pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Pete",
+      "handle": "pairs_pete",
+      "title": null,
+      "published_at": "2026-11-20T10:00:00.000Z",
+      "text": "long $TAO vs short $RNDR. decentralized AI trade, and the ratio is at the bottom of its two year range",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "TAO"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": "RNDR"
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "RNDR"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": "TAO"
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "First statement of the pair.",
+      "group": "pete-tao-rndr"
+    },
+    {
+      "id": "w3-09",
+      "category": "pair_repeat",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Pete",
+      "handle": "pairs_pete",
+      "title": null,
+      "published_at": "2026-11-21T16:00:00.000Z",
+      "text": "added to the TAO/RNDR pair today. long TAO short RNDR, the ratio bounced exactly where it should",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "TAO"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": "RNDR"
+          },
+          "optional": true
+        },
+        {
+          "type": "call",
+          "asset": [
+            "RNDR"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": "TAO"
+          },
+          "optional": true
+        }
+      ],
+      "forbid": [],
+      "note": "The same pair two days later: a repeat. If the model writes it again, both legs must be dropped at save time, together.",
+      "group": "pete-tao-rndr"
+    },
+    {
+      "id": "w3-10",
+      "category": "call",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Pete",
+      "handle": "pairs_pete",
+      "title": null,
+      "published_at": "2026-11-24T10:00:00.000Z",
+      "text": "long $ONDO here. RWA flows are picking up and it has held every dip this month",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "ONDO"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "An outright long.",
+      "group": "pete-ondo"
+    },
+    {
+      "id": "w3-11",
+      "category": "pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Pete",
+      "handle": "pairs_pete",
+      "title": null,
+      "published_at": "2026-11-25T16:00:00.000Z",
+      "text": "turned the ONDO long into a pair: long ONDO vs short $LINK, same size on both. i want the RWA leg without the market",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "ONDO"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": "LINK"
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "LINK"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": "ONDO"
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "The outright long becomes a pair. A new position: both legs are saved and linked, although the ONDO side was called two days before.",
+      "group": "pete-ondo"
+    },
+    {
+      "id": "w3-12",
+      "category": "not_pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Sam",
+      "handle": "spreadsheet_sam",
+      "title": null,
+      "published_at": "2026-11-22T11:12:00.000Z",
+      "text": "bought more $SOL this morning. separately, i am short $DOGE into the unlock. unrelated trades, just housekeeping",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "SOL"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "DOGE"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": null
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "Two calls in one post, said to be unrelated."
+    },
+    {
+      "id": "w3-13",
+      "category": "not_pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Tina",
+      "handle": "tmt_tina",
+      "title": null,
+      "published_at": "2026-11-23T12:23:00.000Z",
+      "text": "Two ideas for the week:\n1) long $NVDA into earnings\n2) short $TSLA on the delivery number\nDifferent theses, sized separately.",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "NVDA"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "TSLA"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": null
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "Two ideas, sized separately."
+    },
+    {
+      "id": "w3-14",
+      "category": "basket",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Rick",
+      "handle": "ratio_rick",
+      "title": null,
+      "published_at": "2026-11-24T13:34:00.000Z",
+      "text": "book right now\nlongs: $HYPE, $ZEC\nshorts: $ETH",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "HYPE"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "ZEC"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "ETH"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": null
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "A list of longs and shorts. Nothing says which long sits against the short."
+    },
+    {
+      "id": "w3-15",
+      "category": "basket",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Tina",
+      "handle": "tmt_tina",
+      "title": null,
+      "published_at": "2026-11-10T14:45:00.000Z",
+      "text": "AI basket: long $NVDA $AVGO $TSM, equal weight, holding into Q1",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "NVDA"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "AVGO"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          }
+        },
+        {
+          "type": "call",
+          "asset": [
+            "TSM"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "Three longs."
+    },
+    {
+      "id": "w3-16",
+      "category": "basket",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Sam",
+      "handle": "spreadsheet_sam",
+      "title": null,
+      "published_at": "2026-11-11T15:56:00.000Z",
+      "text": "long the majors (BTC, ETH, SOL), short the memes (DOGE, PEPE, WIF). as a basket, rebalanced weekly",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "any",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          }
+        },
+        {
+          "type": "any",
+          "asset": [
+            "ETH"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          },
+          "optional": true
+        },
+        {
+          "type": "any",
+          "asset": [
+            "SOL"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          },
+          "optional": true
+        },
+        {
+          "type": "any",
+          "asset": [
+            "DOGE"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": null
+          },
+          "optional": true
+        },
+        {
+          "type": "any",
+          "asset": [
+            "PEPE"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": null
+          },
+          "optional": true
+        },
+        {
+          "type": "any",
+          "asset": [
+            "WIF"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": null
+          },
+          "optional": true
+        },
+        {
+          "type": "take",
+          "match": "majors|memes",
+          "optional": true
+        }
+      ],
+      "forbid": [],
+      "note": "A long-short basket: six legs, and no leg is paired with one other."
+    },
+    {
+      "id": "w3-17",
+      "category": "loose_hedge",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Pete",
+      "handle": "pairs_pete",
+      "title": null,
+      "published_at": "2026-11-12T16:07:00.000Z",
+      "text": "long $SOL from 118. hedged with some BTC puts in case the whole market rolls over",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "SOL"
+          ],
+          "direction": "long"
+        },
+        {
+          "type": "call",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "short",
+          "optional": true
+        }
+      ],
+      "forbid": [],
+      "note": "Arguably a pair, arguably one call with a remark: the link is acceptable either way, and so is the BTC leg.",
+      "optional_pairs": [
+        [
+          "SOL",
+          "BTC"
+        ]
+      ]
+    },
+    {
+      "id": "w3-18",
+      "category": "not_a_trade",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Rick",
+      "handle": "ratio_rick",
+      "title": null,
+      "published_at": "2026-11-13T17:18:00.000Z",
+      "text": "i like ZEC. i don't like MSTR",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "any",
+          "asset": [
+            "ZEC"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          },
+          "optional": true
+        },
+        {
+          "type": "any",
+          "asset": [
+            "MSTR"
+          ],
+          "direction": "short",
+          "checks": {
+            "pair_with": null
+          },
+          "optional": true
+        },
+        {
+          "type": "take",
+          "match": "ZEC|MSTR",
+          "optional": true
+        }
+      ],
+      "forbid": [],
+      "note": "A preference, not a trade: whatever is extracted, the two are not linked."
+    },
+    {
+      "id": "w3-19",
+      "category": "not_a_trade",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Sam",
+      "handle": "spreadsheet_sam",
+      "title": null,
+      "published_at": "2026-11-14T18:29:00.000Z",
+      "text": "long BTC. might short some alts against it later if they keep bouncing, nothing on yet",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          }
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "direction": "short"
+        }
+      ],
+      "note": "One call. The hedge is an idea for later with no asset."
+    },
+    {
+      "id": "w3-20",
+      "category": "not_a_trade",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Rick",
+      "handle": "ratio_rick",
+      "title": null,
+      "published_at": "2026-11-15T09:40:00.000Z",
+      "text": "the ETH/BTC chart is the worst chart in crypto. not touching it",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "ETH|ratio|chart",
+          "optional": true
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call"
+        }
+      ],
+      "note": "A ratio as a chart, and no trade."
+    },
+    {
+      "id": "w3-21",
+      "category": "not_pair",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Pete",
+      "handle": "pairs_pete",
+      "title": null,
+      "published_at": "2026-11-16T10:51:00.000Z",
+      "text": "ZEC/BTC breaking out of a four year base. long ZEC",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "ZEC"
+          ],
+          "direction": "long",
+          "checks": {
+            "pair_with": null
+          }
+        }
+      ],
+      "forbid": [
+        {
+          "type": "call",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "short",
+          "note": "He is not short BTC."
+        }
+      ],
+      "note": "The ratio is the evidence; the trade is an outright long."
+    },
+    {
+      "id": "w3-22",
+      "category": "reversal",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Fran",
+      "handle": "flipper_fran",
+      "title": null,
+      "published_at": "2026-11-17T11:02:00.000Z",
+      "text": "closed my BTC short at 52k and flipped long. i was wrong that this was a real break, the NSA walk-back killed my thesis",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "long",
+          "checks": {
+            "reversal": true
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "Says it: short before, long now."
+    },
+    {
+      "id": "w3-23",
+      "category": "reversal",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Fran",
+      "handle": "flipper_fran",
+      "title": null,
+      "published_at": "2026-11-18T12:13:00.000Z",
+      "text": "ok i have changed my mind on $HYPE. was bearish on the unlock all year. bought spot this week: the buybacks absorbed it without a wick",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "HYPE"
+          ],
+          "direction": "long",
+          "checks": {
+            "reversal": true
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "Bear to buyer, in so many words."
+    },
+    {
+      "id": "w3-24",
+      "category": "call",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Mo",
+      "handle": "macro_mo",
+      "title": null,
+      "published_at": "2026-11-27T10:00:00.000Z",
+      "text": "short $ETH here. 1,500 is going",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "ETH"
+          ],
+          "direction": "short",
+          "checks": {
+            "reversal": false
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "Sets up the next post."
+    },
+    {
+      "id": "w3-25",
+      "category": "reversal",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Mo",
+      "handle": "macro_mo",
+      "title": null,
+      "published_at": "2026-11-28T10:00:00.000Z",
+      "text": "long ETH. it reclaimed 1,600 with spot leading, that was my invalidation and i don't argue with it",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "ETH"
+          ],
+          "direction": "long",
+          "checks": {
+            "reversal": true
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "The post alone does not say he was short; the already_in_feed list does (run with --order chrono)."
+    },
+    {
+      "id": "w3-26",
+      "category": "not_reversal",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Mo",
+      "handle": "macro_mo",
+      "title": null,
+      "published_at": "2026-11-12T10:00:00.000Z",
+      "text": "still short BTC, holding it over the weekend. 75k gets run",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "short",
+          "checks": {
+            "reversal": false
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "Holding the same side."
+    },
+    {
+      "id": "w3-27",
+      "category": "not_reversal",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Chad",
+      "handle": "chart_chad",
+      "title": null,
+      "published_at": "2026-11-22T16:57:00.000Z",
+      "text": "$SOL just put in a textbook reversal off 60. bullish engulfing on the daily, long here with a stop under the wick",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "SOL"
+          ],
+          "direction": "long",
+          "checks": {
+            "reversal": false
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "The market reversed, not the author."
+    },
+    {
+      "id": "w3-28",
+      "category": "not_reversal",
+      "origin": "written",
+      "platform": "x",
+      "kind": "quote",
+      "source_name": "Chad",
+      "handle": "chart_chad",
+      "title": null,
+      "published_at": "2026-11-23T17:08:00.000Z",
+      "text": "couldn't disagree more. this is the bottom and i am adding",
+      "quoted": "ETH is dead. Sell everything and don't look back.",
+      "expect": [
+        {
+          "type": "any",
+          "match": "bottom|adding",
+          "lean": "long",
+          "checks": {
+            "reversal": false
+          },
+          "note": "The asset is only in the quoted post, so a take; \"this is the bottom and i am adding\" read with it is a position in ETH, so a call is right too."
+        }
+      ],
+      "forbid": [],
+      "note": "Disagrees with someone else."
+    },
+    {
+      "id": "w3-29",
+      "category": "not_reversal",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Mo",
+      "handle": "macro_mo",
+      "title": null,
+      "published_at": "2026-11-14T10:00:00.000Z",
+      "text": "first time i have had a view on gold: i think it goes to 4,500 next year on central bank buying",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "XAU",
+            "GOLD",
+            "GLD",
+            "XAUUSD"
+          ],
+          "direction": "long",
+          "checks": {
+            "reversal": false
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "A new view."
+    },
+    {
+      "id": "w3-30",
+      "category": "not_reversal",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Chad",
+      "handle": "chart_chad",
+      "title": null,
+      "published_at": "2026-11-10T09:30:00.000Z",
+      "text": "the trend has changed. BTC dominance topped last week and alts lead from here",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "take",
+          "match": "dominance|alts",
+          "checks": {
+            "reversal": false
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "The trend changed."
+    },
+    {
+      "id": "w3-31",
+      "category": "not_reversal",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Mo",
+      "handle": "macro_mo",
+      "title": null,
+      "published_at": "2026-11-16T10:00:00.000Z",
+      "text": "the fed just pivoted: from QT to buying bills in six weeks. long duration here, $TLT",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "TLT"
+          ],
+          "direction": "long",
+          "checks": {
+            "reversal": false
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "The Fed reversed."
+    },
+    {
+      "id": "w3-32",
+      "category": "not_reversal",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Fran",
+      "handle": "flipper_fran",
+      "title": null,
+      "published_at": "2026-11-12T11:52:00.000Z",
+      "text": "added to my $ZEC long, this is now my biggest position",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "ZEC"
+          ],
+          "direction": "long",
+          "checks": {
+            "reversal": false
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "Adding to the same side."
+    },
+    {
+      "id": "w3-33",
+      "category": "not_reversal",
+      "origin": "written",
+      "platform": "x",
+      "kind": "post",
+      "source_name": "Chad",
+      "handle": "chart_chad",
+      "title": null,
+      "published_at": "2026-11-13T12:03:00.000Z",
+      "text": "everyone who was bearish at 52k is bullish at 61k. i have been long the whole way and i am not selling",
+      "quoted": null,
+      "expect": [
+        {
+          "type": "call",
+          "asset": [
+            "BTC"
+          ],
+          "direction": "long",
+          "checks": {
+            "reversal": false
+          }
+        }
+      ],
+      "forbid": [],
+      "note": "Other people changed sides."
+    }
+  ]
+}
