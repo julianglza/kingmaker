@@ -1,53 +1,60 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Avatar } from "@/components/account/avatar";
+import { ChainGlyph } from "@/components/account/chain-glyph";
 import { ProfileFields, useHandleCheck } from "@/components/account/profile-fields";
 import { Sheet } from "@/components/account/sheet";
 import { GoogleLogo } from "@/components/account/sign-in";
 import { Pill } from "@/components/ui";
-import type { SignInMethod, WalletRow } from "@/lib/account";
+import type { SignInMethod } from "@/lib/account";
 import { CHAIN_LABEL, shortAddress, type Chain } from "@/lib/identity";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
-export function ChainGlyph({ chain, size = 16 }: { chain: Chain; size?: number }) {
-  if (chain === "ethereum") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className="shrink-0 text-muted">
-        <path d="M8 1.5L3.8 8.3 8 10.8l4.2-2.5L8 1.5z" fill="currentColor" opacity="0.9" />
-        <path d="M8 11.7L3.8 9.2 8 14.5l4.2-5.3L8 11.7z" fill="currentColor" opacity="0.6" />
-      </svg>
-    );
-  }
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className="shrink-0">
-      <defs>
-        <linearGradient id="sol-g" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#9945FF" />
-          <stop offset="1" stopColor="#14F195" />
-        </linearGradient>
-      </defs>
-      <path d="M4.2 10.6h9.3l-1.7 1.9H2.5zM4.2 3.5h9.3l-1.7 1.9H2.5zM11.8 7.05H2.5l1.7 1.9h9.3z" fill="url(#sol-g)" />
-    </svg>
-  );
-}
-
-const panelHead = "flex h-10 items-center gap-2 border-b border-line px-3.5";
-
-interface HeroData {
+export interface HeroData {
   local: boolean;
   name: string | null;
   handle: string | null;
   avatarUrl: string | null;
   seed: string;
   joined: string | null;
-  plan: string | null;
   admin: boolean;
   waitlisted: boolean;
+  /** The sign-in wallet, shown as a chip that copies the full address. */
+  wallet: { chain: Chain; address: string } | null;
+  email: string | null;
 }
 
-/** Who you are: photo, name and handle, editable in place. */
+function CopyChip({ chain, address }: { chain: Chain; address: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      onClick={async () => {
+        await navigator.clipboard.writeText(address).catch(() => {});
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1400);
+      }}
+      title="Copy address"
+      className="tap flex h-7 items-center gap-1.5 rounded-full border border-line px-2.5 text-[12px] text-muted hover:border-line-strong hover:text-fg"
+    >
+      <ChainGlyph chain={chain} size={12} />
+      <span className="num">{shortAddress(address)}</span>
+      <span className="relative grid h-3 w-3 place-items-center" aria-hidden>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className={`absolute transition-[opacity,transform] duration-300 ease-out-soft ${copied ? "scale-75 opacity-0" : "opacity-100"}`}>
+          <rect x="5" y="5" width="8.5" height="8.5" rx="2" />
+          <path d="M11 5V4a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 0 3 4v5.5A1.5 1.5 0 0 0 4.5 11H5" />
+        </svg>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={`absolute text-up transition-[opacity,transform] duration-300 ease-out-soft ${copied ? "opacity-100" : "scale-75 opacity-0"}`}>
+          <path d="M3.5 8.5l3 3 6-7" />
+        </svg>
+      </span>
+      <span className="sr-only">{copied ? "Copied" : "Copy"}</span>
+    </button>
+  );
+}
+
+/** Who you are: photo, name, handle and how you signed in, editable in place. */
 export function Hero({ me }: { me: HeroData }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -75,31 +82,28 @@ export function Hero({ me }: { me: HeroData }) {
   const changed = name.trim() !== (me.name ?? "") || handle !== (me.handle ?? "");
 
   return (
-    <section className="panel settle mb-2.5 overflow-hidden">
-      <div className="flex flex-wrap items-center gap-4 p-5">
+    <section className="panel settle overflow-hidden">
+      <div className="flex items-center gap-4 p-5">
         <Avatar src={me.avatarUrl} seed={me.seed} name={editing ? name : me.name} size={64} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[20px] font-semibold tracking-[-0.02em]">{me.name ?? "Unnamed"}</h2>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
-            {me.local ? <span>Sign-in isn&apos;t set up on this install, so everything is kept for this machine.</span> : null}
-            {me.handle ? <span>@{me.handle}</span> : null}
-            {joined ? (
-              <>
-                {me.handle ? <span className="text-faint">·</span> : null}
-                <span>Joined {joined}</span>
-              </>
-            ) : null}
+          <div className="flex items-center gap-2">
+            <h2 className="truncate text-[20px] font-semibold tracking-[-0.02em]">{me.name ?? "Unnamed"}</h2>
+            {me.admin && !me.local ? <Pill tone="accent">Admin</Pill> : null}
+            {me.waitlisted ? <Pill tone="warn">Waitlist</Pill> : null}
+          </div>
+          <p className="mt-0.5 truncate text-[13px] text-muted">
+            {me.local ? "Sign-in isn't set up here, so everything is kept on this machine." : [me.handle ? `@${me.handle}` : null, joined ? `Joined ${joined}` : null].filter(Boolean).join(" · ")}
           </p>
-          {!me.local ? (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {me.waitlisted ? <Pill tone="warn">On the waitlist</Pill> : <Pill>{me.plan === "free" || !me.plan ? "Free plan" : me.plan}</Pill>}
-              {me.admin ? <Pill tone="accent">Admin</Pill> : null}
+          {me.wallet || me.email ? (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {me.wallet ? <CopyChip chain={me.wallet.chain} address={me.wallet.address} /> : null}
+              {me.email ? <span className="flex h-7 items-center rounded-full border border-line px-2.5 text-[12px] text-muted">{me.email}</span> : null}
             </div>
           ) : null}
         </div>
         {!me.local && !editing ? (
-          <button onClick={() => setEditing(true)} className="tap h-8 rounded-lg border border-line px-3.5 text-[12.5px] hover:border-line-strong">
-            Edit profile
+          <button onClick={() => setEditing(true)} className="tap h-8 shrink-0 self-start rounded-lg border border-line px-3.5 text-[12.5px] hover:border-line-strong">
+            Edit
           </button>
         ) : null}
       </div>
@@ -112,7 +116,7 @@ export function Hero({ me }: { me: HeroData }) {
               void save();
             }}
           >
-            <div className="max-w-[420px]">
+            <div className="max-w-[400px]">
               <ProfileFields name={name} setName={setName} handle={handle} setHandle={setHandle} check={check} />
               {error ? <p className="step-in mt-1 text-[12.5px] text-down">{error}</p> : null}
               <div className="mt-4 flex gap-2">
@@ -140,8 +144,28 @@ export function Hero({ me }: { me: HeroData }) {
   );
 }
 
-/** The ways into this account. Google can be added to an account made another way. */
-export function Methods({ methods }: { methods: SignInMethod[] }) {
+const sectionHead = "flex h-12 items-center border-b border-line px-4";
+const row = "flex min-h-[56px] items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0";
+
+function MethodIcon({ m }: { m: Pick<SignInMethod, "provider" | "chain"> }) {
+  return (
+    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-raised">
+      {m.provider === "google" ? (
+        <GoogleLogo size={15} />
+      ) : m.provider === "wallet" && m.chain ? (
+        <ChainGlyph chain={m.chain} />
+      ) : (
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className="text-muted" aria-hidden>
+          <rect x="1.5" y="3" width="13" height="10" rx="2" />
+          <path d="M2 4l6 5 6-5" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+/** The ways into this account, and adding Google to one made with a wallet or an email. */
+export function SignIn({ methods }: { methods: SignInMethod[] }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const hasGoogle = methods.some((m) => m.provider === "google");
@@ -152,31 +176,19 @@ export function Methods({ methods }: { methods: SignInMethod[] }) {
     const { error: err } = await supabaseBrowser().auth.linkIdentity({ provider: "google", options: { redirectTo: `${window.location.origin}/auth/callback?next=/profile` } });
     if (err) {
       setBusy(false);
-      setError(/manual linking/i.test(err.message) ? "Adding Google to an account isn't switched on yet." : err.message);
+      setError(/manual linking|provider is not enabled|unsupported provider/i.test(err.message) ? "Google sign-in isn't switched on yet." : err.message);
     }
   }
 
   return (
     <section className="panel settle overflow-hidden">
-      <div className={panelHead}>
-        <h3 className="text-[12.5px] font-medium">Sign-in methods</h3>
-        <span className="num ml-auto text-[11px] text-faint">{methods.length}</span>
+      <div className={sectionHead}>
+        <h3 className="text-[13px] font-medium">Sign-in</h3>
       </div>
       <ul>
         {methods.map((m, i) => (
-          <li key={`${m.provider}-${i}`} className="stagger flex min-h-[52px] items-center gap-3 border-b border-line px-3.5 py-2" style={{ "--i": i } as React.CSSProperties}>
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-raised">
-              {m.provider === "google" ? (
-                <GoogleLogo size={15} />
-              ) : m.provider === "wallet" && m.chain ? (
-                <ChainGlyph chain={m.chain} />
-              ) : (
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className="text-muted" aria-hidden>
-                  <rect x="1.5" y="3" width="13" height="10" rx="2" />
-                  <path d="M2 4l6 5 6-5" />
-                </svg>
-              )}
-            </span>
+          <li key={`${m.provider}-${i}`} className={row}>
+            <MethodIcon m={m} />
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block truncate text-[13.5px] font-medium">{m.provider === "google" ? "Google" : m.provider === "email" ? "Email code" : `${m.chain ? CHAIN_LABEL[m.chain] : ""} wallet`}</span>
               <span className={`mt-0.5 block truncate text-[12px] text-muted ${m.provider === "wallet" ? "num" : ""}`} title={m.address}>
@@ -186,78 +198,19 @@ export function Methods({ methods }: { methods: SignInMethod[] }) {
             <span className="text-[11.5px] text-faint">Since {new Date(m.since).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
           </li>
         ))}
+        {!hasGoogle ? (
+          <li className={row}>
+            <MethodIcon m={{ provider: "google" }} />
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block text-[13.5px] font-medium">Google</span>
+              <span className="mt-0.5 block text-[12px] text-muted">{error ?? "Also sign in with your Google account"}</span>
+            </span>
+            <button onClick={linkGoogle} disabled={busy} className="tap h-8 rounded-lg border border-line px-3.5 text-[12.5px] hover:border-line-strong disabled:opacity-50">
+              {busy ? "Opening…" : "Connect"}
+            </button>
+          </li>
+        ) : null}
       </ul>
-      {!hasGoogle ? (
-        <div className="px-3.5 py-3">
-          <button onClick={linkGoogle} disabled={busy} className="tap flex h-8 items-center gap-2 rounded-lg border border-line px-3 text-[12.5px] hover:border-line-strong disabled:opacity-50">
-            <GoogleLogo size={13} />
-            {busy ? "Opening Google…" : "Add Google"}
-          </button>
-          {error ? <p className="step-in mt-2 text-[12px] text-down">{error}</p> : null}
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
-/** Wallets on the account: the one signed in with (verified), and any added to watch. */
-export function Wallets({ wallets, editable }: { wallets: WalletRow[]; editable: boolean }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
-
-  const act = (fn: () => Promise<Response>, hide?: string) =>
-    start(async () => {
-      if (hide) setHidden((h) => new Set(h).add(hide));
-      await fn();
-      router.refresh();
-    });
-
-  const list = wallets.filter((w) => !hidden.has(w.id));
-  return (
-    <section className="panel settle overflow-hidden">
-      <div className={panelHead}>
-        <h3 className="text-[12.5px] font-medium">Wallets</h3>
-        <span className="num ml-auto text-[11px] text-faint">{list.length}</span>
-      </div>
-      {list.length === 0 ? (
-        <p className="px-3.5 py-5 text-[12.5px] leading-[1.55] text-muted">No wallet yet. Connect or paste a Solana address under Portfolio to see your holdings beside what your sources say about them.</p>
-      ) : (
-        <ul className={pending ? "opacity-80 transition-opacity" : "transition-opacity"}>
-          {list.map((w, i) => (
-            <li key={w.id} className="stagger group flex min-h-[52px] items-center gap-3 border-b border-line px-3.5 py-2 last:border-b-0" style={{ "--i": i } as React.CSSProperties}>
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-raised">
-                <ChainGlyph chain={w.network} />
-              </span>
-              <span className="min-w-0 flex-1 leading-tight">
-                <span className="num block truncate text-[13.5px] font-medium" title={w.address}>
-                  {shortAddress(w.address)}
-                </span>
-                <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted">
-                  {CHAIN_LABEL[w.network]} · {w.verified ? "Signed in with" : "Watched"}
-                </span>
-              </span>
-              {w.is_primary ? <Pill tone="accent">Primary</Pill> : null}
-              {editable && !w.is_primary && w.network === "solana" ? (
-                <button onClick={() => act(() => fetch("/api/account/wallets", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: w.id }) }))} className="tap h-7 rounded-lg px-2.5 text-[12px] text-muted opacity-100 hover:bg-raised hover:text-fg md:opacity-0 md:group-hover:opacity-100">
-                  Make primary
-                </button>
-              ) : null}
-              {editable && !w.verified ? (
-                <button
-                  onClick={() => act(() => fetch(`/api/account/wallets?id=${w.id}`, { method: "DELETE" }), w.id)}
-                  aria-label={`Remove ${shortAddress(w.address)}`}
-                  className="tap grid h-7 w-7 place-items-center rounded-lg text-faint opacity-100 hover:bg-raised hover:text-down md:opacity-0 md:group-hover:opacity-100"
-                >
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
-                    <path d="M4 4l8 8M12 4l-8 8" />
-                  </svg>
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }
@@ -292,17 +245,18 @@ export function AccountActions({ handle }: { handle: string | null }) {
     router.refresh();
   }
 
-  const row = "flex min-h-[56px] flex-wrap items-center gap-3 border-b border-line px-3.5 py-2.5 last:border-b-0";
   return (
     <section className="panel settle overflow-hidden">
+      <div className={sectionHead}>
+        <h3 className="text-[13px] font-medium">Account</h3>
+      </div>
       <div className={row}>
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block text-[13.5px] font-medium">Sign out</span>
-          <span className="mt-0.5 block text-[12px] text-muted">On this device, or everywhere you&apos;re signed in.</span>
+          <button onClick={() => signOut("global")} className="mt-0.5 text-[12px] text-muted hover:text-fg">
+            Or sign out on every device
+          </button>
         </span>
-        <button onClick={() => signOut("global")} className="tap h-8 rounded-lg px-3 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
-          Everywhere
-        </button>
         <button onClick={() => signOut("local")} className="tap h-8 rounded-lg border border-line px-3.5 text-[12.5px] hover:border-line-strong">
           Sign out
         </button>
@@ -310,10 +264,10 @@ export function AccountActions({ handle }: { handle: string | null }) {
       <div className={row}>
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block text-[13.5px] font-medium">Delete account</span>
-          <span className="mt-0.5 block text-[12px] text-muted">Removes your profile, layout, watchlist, wallets and alerts. This can&apos;t be undone.</span>
+          <span className="mt-0.5 block text-[12px] text-muted">Your profile, layout, watchlist, wallets and alerts, for good.</span>
         </span>
         <button onClick={() => setConfirming(true)} className="tap h-8 rounded-lg px-3.5 text-[12.5px] text-down hover:bg-down-soft">
-          Delete account
+          Delete
         </button>
       </div>
 
@@ -329,7 +283,7 @@ export function AccountActions({ handle }: { handle: string | null }) {
           <p className="mt-1.5 text-[13px] leading-[1.55] text-muted">
             Your profile, home layout, watchlist, wallets and alerts are deleted for good. Type <span className="num text-fg">{word}</span> to confirm.
           </p>
-          <input data-autofocus value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} className="num mt-4 h-10 w-full rounded-[10px] border border-line bg-bg px-3 text-[13.5px] outline-none focus:border-line-strong" aria-label="Confirmation" />
+          <input data-autofocus data-1p-ignore value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} className="num mt-4 h-10 w-full rounded-[10px] border border-line bg-bg px-3 text-[13.5px] outline-none focus:border-line-strong" aria-label="Confirmation" />
           {error ? <p className="step-in mt-2 text-[12.5px] text-down">{error}</p> : null}
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" onClick={() => setConfirming(false)} disabled={busy} className="tap h-9 rounded-lg px-4 text-[13px] text-muted hover:bg-raised hover:text-fg">

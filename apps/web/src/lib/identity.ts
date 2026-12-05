@@ -44,3 +44,30 @@ export function avatarGradient(seed: string): string {
 
 export type Chain = "solana" | "ethereum";
 export const CHAIN_LABEL: Record<Chain, string> = { solana: "Solana", ethereum: "EVM" };
+
+const ADJECTIVES = [
+  "Amber", "Arctic", "Bold", "Brisk", "Calm", "Clever", "Cobalt", "Crimson", "Daring", "Dusky",
+  "Golden", "Hidden", "Jade", "Keen", "Lucky", "Lunar", "Mellow", "Misty", "Noble", "Onyx",
+  "Quiet", "Rapid", "Rogue", "Sable", "Silent", "Silver", "Solar", "Steady", "Stellar", "Swift",
+  "Tidal", "Velvet", "Vivid", "Wild", "Wise", "Zen",
+];
+const NOUNS = [
+  "Falcon", "Otter", "Lynx", "Heron", "Raven", "Fox", "Wolf", "Bison", "Badger", "Crane",
+  "Hawk", "Marten", "Orca", "Panda", "Puma", "Stag", "Swan", "Tiger", "Whale", "Bull",
+  "Bear", "Comet", "Harbor", "Summit", "Canyon", "Meteor", "Atlas", "Anchor", "Compass", "Beacon",
+  "Ember", "Glacier", "Pilot", "Ranger", "Sparrow", "Owl",
+];
+
+/**
+ * A friendly name for an account that signed in without one (a wallet or an email): two words picked
+ * from its id, like "Amber Falcon", with a handle like "amber_falcon_42". People can change both.
+ */
+export function randomName(seed: string): { name: string; handle: string } {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  const n = h >>> 0;
+  const adjective = ADJECTIVES[n % ADJECTIVES.length]!;
+  const noun = NOUNS[Math.floor(n / ADJECTIVES.length) % NOUNS.length]!;
+  const digits = String(Math.floor(n / (ADJECTIVES.length * NOUNS.length)) % 100).padStart(2, "0");
+  return { name: `${adjective} ${noun}`, handle: `${adjective}_${noun}_${digits}`.toLowerCase() };
+}

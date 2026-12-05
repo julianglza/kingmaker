@@ -1,6 +1,8 @@
 import "server-only";
+import { connection } from "next/server";
 import { cache } from "react";
 import { ensureProfile, type Profile } from "./account";
+import { shortAddress } from "./identity";
 import { authEnabled } from "./supabase/config";
 import { supabaseServer } from "./supabase/server";
 
@@ -23,6 +25,9 @@ const NOBODY = "00000000-0000-0000-0000-000000000000";
 
 export const viewer = cache(async (): Promise<Viewer> => {
   if (!authEnabled) return LOCAL;
+  // Who is signed in is known only per request. Said up front, so the token check (which reads the
+  // clock) is never attempted while a page is being prerendered.
+  await connection();
   const supabase = await supabaseServer();
   // The token is verified, not just decoded: by signature where the project signs with its own
   // keys, otherwise by asking Supabase.
@@ -72,6 +77,8 @@ export interface ViewerSummary {
   canSave: boolean;
   name: string | null;
   handle: string | null;
+  /** How they signed in, shown under the name: an email, or a shortened wallet address. */
+  identity: string | null;
   avatarUrl: string | null;
   seed: string;
   onboarded: boolean;
@@ -79,13 +86,14 @@ export interface ViewerSummary {
 }
 
 export function summarize(v: Viewer): ViewerSummary {
-  if (v.kind !== "user") return { kind: v.kind, admin: v.kind === "local", canSave: v.kind === "local", name: null, handle: null, avatarUrl: null, seed: v.kind, onboarded: true, waitlisted: false };
+  if (v.kind !== "user") return { kind: v.kind, admin: v.kind === "local", canSave: v.kind === "local", name: null, handle: null, identity: null, avatarUrl: null, seed: v.kind, onboarded: true, waitlisted: false };
   return {
     kind: "user",
     admin: v.admin,
     canSave: v.active,
     name: v.profile.displayName,
     handle: v.profile.handle,
+    identity: v.email ?? (v.profile.seed !== v.id ? shortAddress(v.profile.seed) : null),
     avatarUrl: v.profile.avatarUrl,
     seed: v.profile.seed,
     onboarded: v.profile.onboardedAt !== null,

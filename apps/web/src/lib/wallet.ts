@@ -40,11 +40,11 @@ export async function readWallet(address: string) {
   const solAmount = lamports.value / 1e9;
   const solPrice = sol[0]?.current_price ?? null;
   const tokens = [
-    { mint: "SOL", symbol: "SOL", name: "Solana", amount: solAmount, priceUsd: solPrice, valueUsd: solPrice === null ? null : solAmount * solPrice },
+    { mint: "SOL", symbol: "SOL", name: "Solana", image: sol[0]?.image ?? null, amount: solAmount, priceUsd: solPrice, valueUsd: solPrice === null ? null : solAmount * solPrice },
     ...mints.map((mint) => {
       const t = info.get(mint);
       const amount = held.get(mint)!;
-      return { mint, symbol: t?.symbol ?? null, name: t?.name ?? null, amount, priceUsd: t?.priceUsd ?? null, valueUsd: t?.priceUsd ? amount * t.priceUsd : null };
+      return { mint, symbol: t?.symbol ?? null, name: t?.name ?? null, image: t?.image ?? null, amount, priceUsd: t?.priceUsd ?? null, valueUsd: t?.priceUsd ? amount * t.priceUsd : null };
     }),
   ]
     .filter((t) => t.symbol && (t.valueUsd ?? 0) >= 1)

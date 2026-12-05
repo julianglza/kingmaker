@@ -46,7 +46,7 @@ export function ProfileFields({ name, setName, handle, setHandle, check, nameErr
     <div className="flex flex-col gap-3.5">
       <label className="flex flex-col gap-1.5">
         <span className="label">Name</span>
-        <input data-autofocus value={name} maxLength={40} autoComplete="name" onChange={(e) => setName(e.target.value)} placeholder="What people see" className={input} />
+        <input data-autofocus data-1p-ignore data-lpignore="true" value={name} maxLength={40} autoComplete="name" onChange={(e) => setName(e.target.value)} placeholder="Your name" className={input} />
         {nameError ? <span className="text-[12px] text-down">{nameError}</span> : null}
       </label>
       <label className="flex flex-col gap-1.5">
@@ -54,6 +54,9 @@ export function ProfileFields({ name, setName, handle, setHandle, check, nameErr
         <span className={`${input} field-frame flex items-center gap-0.5`}>
           <span className="text-faint">@</span>
           <input
+            data-1p-ignore
+            data-lpignore="true"
+            autoComplete="off"
             value={handle}
             maxLength={20}
             autoCapitalize="none"

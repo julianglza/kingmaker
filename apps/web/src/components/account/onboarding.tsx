@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { suggestHandle } from "@/lib/identity";
+import { randomName, suggestHandle } from "@/lib/identity";
 import type { ViewerSummary } from "@/lib/viewer";
 import { Avatar } from "./avatar";
 import { ProfileFields, useHandleCheck } from "./profile-fields";
@@ -17,8 +17,22 @@ export function Onboarding({ me }: { me: ViewerSummary }) {
   const router = useRouter();
   const [open, setOpen] = useState(true);
   const [stage, setStage] = useState<"name" | "waitlist">("name");
-  const [name, setName] = useState(me.name ?? "");
-  const [handle, setHandle] = useState(() => suggestHandle(me.name ?? "trader"));
+  const [name, setNameState] = useState(me.name ?? "");
+  // A generated name ("Amber Falcon") comes with its own handle; a real name gets one made from it.
+  const [handle, setHandleState] = useState(() => {
+    const generated = randomName(me.seed);
+    return me.name === generated.name ? generated.handle : me.name ? suggestHandle(me.name) : "";
+  });
+  // The handle follows the name until it is typed in by hand.
+  const [handleTouched, setHandleTouched] = useState(false);
+  const setName = (v: string) => {
+    setNameState(v);
+    if (!handleTouched) setHandle(v.trim() ? suggestHandle(v) : "", false);
+  };
+  const setHandle = (v: string, byHand = true) => {
+    setHandleState(v);
+    if (byHand) setHandleTouched(true);
+  };
   const check = useHandleCheck(handle, null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +55,7 @@ export function Onboarding({ me }: { me: ViewerSummary }) {
     router.refresh();
   }
 
-  const ready = name.trim().length > 0 && check.kind !== "bad" && check.kind !== "checking" && !busy;
+  const ready = name.trim().length > 0 && handle.length >= 3 && check.kind !== "bad" && check.kind !== "checking" && !busy;
 
   return (
     <Sheet open={open} onClose={() => {}} label="Welcome" dismissable={false}>
@@ -58,7 +72,7 @@ export function Onboarding({ me }: { me: ViewerSummary }) {
                 <Avatar src={me.avatarUrl} seed={me.seed} name={name} size={52} />
                 <div className="min-w-0">
                   <h2 className="text-[19px] font-semibold tracking-[-0.02em]">Welcome to Kingmaker</h2>
-                  <p className="mt-0.5 truncate text-[13px] text-muted">{name.trim() ? `${name.trim()} · @${handle || "handle"}` : "Choose how you appear"}</p>
+                  <p className="mt-0.5 truncate text-[13px] text-muted">{me.identity ? `Signed in as ${me.identity}` : "Choose how you appear"}</p>
                 </div>
               </div>
               <div className="mt-6">

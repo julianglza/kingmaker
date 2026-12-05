@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mark } from "@/components/nav";
 import { CHAIN_LABEL } from "@/lib/identity";
+import { ChainGlyph } from "./chain-glyph";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { onOpenSignIn } from "./open";
 import { AutoHeight, Sheet } from "./sheet";
@@ -15,7 +16,55 @@ const RESEND_AFTER = 60;
 /** Shown by the wallet when it asks to sign. One line: wallets reject line breaks in it. */
 const STATEMENT = "Sign in to Kingmaker. This is free and does not send a transaction.";
 
-type Step = { kind: "choose" } | { kind: "code"; email: string } | { kind: "wallet"; wallet: FoundWallet } | { kind: "done" };
+type Step = { kind: "choose" } | { kind: "wallets" } | { kind: "code"; email: string } | { kind: "wallet"; wallet: FoundWallet } | { kind: "done" };
+
+/** The method used last on this device, to point it out next time. */
+const LAST = "kingmaker.signin.last";
+const readLast = () => {
+  try {
+    return localStorage.getItem(LAST);
+  } catch {
+    return null;
+  }
+};
+const saveLast = (value: string) => {
+  try {
+    localStorage.setItem(LAST, value);
+  } catch {
+    // storage unavailable
+  }
+};
+
+interface WalletGroup {
+  name: string;
+  icon: string | null;
+  /** The chains this wallet can sign in on here, Solana first. */
+  options: FoundWallet[];
+}
+
+/** One row per wallet: Phantom or MetaMask on both chains are listed once, with the choice inside. */
+function groupWallets(found: FoundWallet[]): WalletGroup[] {
+  const byName = new Map<string, WalletGroup>();
+  for (const w of found) {
+    const g = byName.get(w.name) ?? { name: w.name, icon: w.icon, options: [] };
+    g.icon ??= w.icon;
+    g.options.push(w);
+    byName.set(w.name, g);
+  }
+  for (const g of byName.values()) g.options.sort((a, b) => (a.chain === b.chain ? 0 : a.chain === "solana" ? -1 : 1));
+  return [...byName.values()];
+}
+
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="tap -ml-2 flex h-8 items-center gap-1 rounded-lg px-2 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+        <path d="M10 3.5L5.5 8l4.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      Back
+    </button>
+  );
+}
 
 export function GoogleLogo({ size = 16 }: { size?: number }) {
   return (
@@ -37,7 +86,7 @@ function Spinner({ size = 14 }: { size?: number }) {
   );
 }
 
-function WalletIcon({ wallet, size = 22 }: { wallet: Pick<FoundWallet, "icon" | "name">; size?: number }) {
+function WalletIcon({ wallet, size = 22 }: { wallet: { icon: string | null; name: string }; size?: number }) {
   if (wallet.icon) {
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={wallet.icon} alt="" width={size} height={size} className="shrink-0 rounded-[6px]" />;
@@ -75,8 +124,9 @@ export function SignInSheet() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Which option the error came from, so it shows beside that option.
-  const [errorAt, setErrorAt] = useState<"top" | "wallet">("top");
+  // The wallet whose chain choice is open, in the wallet list.
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [last, setLast] = useState<string | null>(null);
   const [wallets, setWallets] = useState<FoundWallet[]>([]);
   const [resendIn, setResendIn] = useState(0);
   const [mobile, setMobile] = useState(false);
@@ -91,6 +141,8 @@ export function SignInSheet() {
         setStep({ kind: "choose" });
         setError(null);
         setBusy(null);
+        setExpanded(null);
+        setLast(readLast());
         setOpen(true);
       }),
     [],
@@ -111,7 +163,8 @@ export function SignInSheet() {
   const close = useCallback(() => setOpen(false), []);
 
   /** Signed in: a short tick, then the page reloads its data as the new person. */
-  const finish = useCallback(() => {
+  const finish = useCallback((method: string) => {
+    saveLast(method);
     setStep({ kind: "done" });
     setBusy(null);
     setTimeout(() => {
@@ -123,7 +176,7 @@ export function SignInSheet() {
   async function google() {
     setBusy("google");
     setError(null);
-    setErrorAt("top");
+    saveLast("google");
     const next = encodeURIComponent(pathname || "/");
     const { error: err } = await supabaseBrowser().auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${window.location.origin}/auth/callback?next=${next}` } });
     if (err) {
@@ -136,13 +189,11 @@ export function SignInSheet() {
   async function sendCode(address = email) {
     const value = address.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      setErrorAt("top");
       setError("Enter a valid email address.");
       return;
     }
     setBusy("email");
     setError(null);
-    setErrorAt("top");
     const { error: err } = await supabaseBrowser().auth.signInWithOtp({
       email: value,
       options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(pathname || "/")}` },
@@ -169,7 +220,7 @@ export function SignInSheet() {
       codeInput.current?.focus();
       return;
     }
-    finish();
+    finish("email");
   }
 
   async function connect(wallet: FoundWallet) {
@@ -183,16 +234,16 @@ export function SignInSheet() {
           ? await supabaseBrowser().auth.signInWithWeb3({ chain: "solana", wallet: prepared.wallet, statement: STATEMENT })
           : await supabaseBrowser().auth.signInWithWeb3({ chain: "ethereum", wallet: prepared.wallet, statement: STATEMENT });
       if (err) throw err;
-      finish();
+      finish(`wallet:${wallet.name}`);
     } catch (err) {
       setBusy(null);
-      setErrorAt("wallet");
       setError(walletError(err, wallet.name));
     }
   }
 
-  const sol = wallets.filter((w) => w.chain === "solana");
-  const eth = wallets.filter((w) => w.chain === "ethereum");
+  const groups = groupWallets(wallets);
+  const walletIcons = groups.filter((g) => g.icon).slice(0, 3);
+  const lastTag = <span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10.5px] font-medium text-accent">Last used</span>;
 
   return (
     <Sheet open={open} onClose={close} label="Sign in" dismissable={step.kind !== "done"}>
@@ -206,13 +257,46 @@ export function SignInSheet() {
               <h2 className="mt-5 text-[19px] font-semibold tracking-[-0.02em]">Sign in to Kingmaker</h2>
               <p className="mt-1 text-[13.5px] leading-[1.5] text-muted">{reason ?? "Your home, watchlist, wallet and alerts, on every device."}</p>
 
-              <button onClick={google} disabled={busy !== null} className="tap mt-6 flex h-10 w-full items-center justify-center gap-2.5 rounded-[10px] bg-fg text-[13.5px] font-medium text-bg hover:opacity-90 disabled:opacity-60">
+              <button onClick={google} disabled={busy !== null} className="tap relative mt-6 flex h-10 w-full items-center justify-center gap-2.5 rounded-[10px] bg-fg text-[13.5px] font-medium text-bg hover:opacity-90 disabled:opacity-60">
                 {busy === "google" ? <Spinner /> : <GoogleLogo />}
                 Continue with Google
+                {last === "google" ? <span className="absolute right-2.5">{lastTag}</span> : null}
               </button>
 
+              <button
+                onClick={() => {
+                  setError(null);
+                  setStep({ kind: "wallets" });
+                }}
+                disabled={busy !== null}
+                className="tap relative mt-2.5 flex h-10 w-full items-center justify-center gap-2.5 rounded-[10px] border border-line text-[13.5px] font-medium hover:border-line-strong hover:bg-raised/50 disabled:opacity-60"
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+                  <rect x="1.5" y="3.5" width="13" height="10" rx="2.2" />
+                  <path d="M1.5 6.5h9.5a1 1 0 0 1 1 1v1.5a1 1 0 0 1-1 1h-1" />
+                  <circle cx="11" cy="8.25" r=".6" fill="currentColor" />
+                </svg>
+                Continue with a wallet
+                <span className="absolute right-2.5 flex items-center">
+                  {last?.startsWith("wallet:") ? (
+                    lastTag
+                  ) : (
+                    walletIcons.map((g, i) => (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img key={g.name} src={g.icon!} alt="" width={18} height={18} className={`rounded-[5px] ring-2 ring-surface ${i > 0 ? "-ml-1.5" : ""}`} />
+                    ))
+                  )}
+                </span>
+              </button>
+
+              <div className="my-5 flex items-center gap-3 text-[11.5px] text-faint">
+                <span className="h-px flex-1 bg-line" />
+                or with email
+                <span className="h-px flex-1 bg-line" />
+              </div>
+
               <form
-                className="field-frame mt-2.5 flex h-10 items-center rounded-[10px] border border-line bg-bg pl-3 pr-1 transition-colors hover:border-line-strong"
+                className="field-frame flex h-10 items-center rounded-[10px] border border-line bg-bg pl-3 pr-1 transition-colors hover:border-line-strong"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void sendCode();
@@ -229,66 +313,19 @@ export function SignInSheet() {
                   className="min-w-0 flex-1 bg-transparent text-[13.5px] text-fg outline-none placeholder:text-faint"
                   aria-label="Email"
                 />
+                {last === "email" && email === "" ? <span className="mr-1.5">{lastTag}</span> : null}
                 <button type="submit" disabled={busy !== null || email.trim() === ""} className="tap flex h-8 items-center gap-1.5 rounded-[7px] px-3 text-[12.5px] font-medium text-fg hover:bg-raised disabled:text-faint disabled:hover:bg-transparent">
                   {busy === "email" ? <Spinner size={12} /> : null}
-                  Email me a code
+                  Send code
                 </button>
               </form>
-              <div className="expand" data-open={error !== null && errorAt === "top"}>
+              <div className="expand" data-open={error !== null}>
                 <div>
                   <p role="alert" className="pt-2 text-[12.5px] text-down">
-                    {errorAt === "top" ? error : null}
+                    {error}
                   </p>
                 </div>
               </div>
-
-              <div className="my-5 flex items-center gap-3 text-[11.5px] text-faint">
-                <span className="h-px flex-1 bg-line" />
-                or use a wallet
-                <span className="h-px flex-1 bg-line" />
-              </div>
-
-              {wallets.length > 0 ? (
-                <ul className="-mx-2">
-                  {[...sol, ...eth].map((w, i) => (
-                    <li key={w.id} className="stagger" style={{ "--i": i } as React.CSSProperties}>
-                      <button onClick={() => connect(w)} disabled={busy !== null} className="tap press-row flex h-11 w-full items-center gap-3 rounded-[10px] px-2 text-left hover:bg-raised disabled:opacity-50">
-                        <WalletIcon wallet={w} />
-                        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{w.name}</span>
-                        <span className="rounded-md bg-raised px-1.5 py-0.5 text-[11px] text-muted">{CHAIN_LABEL[w.chain]}</span>
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-faint" aria-hidden>
-                          <path d="M6 3.5L10.5 8 6 12.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : mobile ? (
-                <div>
-                  <p className="text-[12.5px] leading-[1.5] text-muted">Open Kingmaker in your wallet&apos;s browser to sign in with it.</p>
-                  <div className="mt-2.5 grid grid-cols-3 gap-2">
-                    {mobileWalletLinks(typeof window === "undefined" ? "" : window.location.href).map((l) => (
-                      <a key={l.name} href={l.href} className="tap flex h-9 items-center justify-center rounded-[10px] border border-line text-[12.5px] font-medium hover:border-line-strong">
-                        {l.name}
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <p className="rounded-[10px] bg-raised/60 px-3.5 py-3 text-[12.5px] leading-[1.5] text-muted">
-                  No wallet found in this browser. Install{" "}
-                  <a href="https://phantom.com/download" target="_blank" rel="noreferrer" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-                    Phantom
-                  </a>{" "}
-                  for Solana or{" "}
-                  <a href="https://metamask.io/download" target="_blank" rel="noreferrer" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
-                    MetaMask
-                  </a>{" "}
-                  for Ethereum, then come back.
-                </p>
-              )}
-
-              {error && errorAt === "wallet" ? <p className="step-in mt-4 text-[12.5px] text-down">{error}</p> : null}
 
               <p className="mt-6 text-[11.5px] leading-[1.5] text-faint">
                 By continuing you agree to the{" "}
@@ -302,20 +339,95 @@ export function SignInSheet() {
                 .
               </p>
             </>
+          ) : step.kind === "wallets" ? (
+            <>
+              <BackButton
+                onClick={() => {
+                  setStep({ kind: "choose" });
+                  setError(null);
+                  setExpanded(null);
+                }}
+              />
+              <h2 className="mt-4 text-[19px] font-semibold tracking-[-0.02em]">Connect a wallet</h2>
+              <p className="mt-1 text-[13.5px] leading-[1.5] text-muted">You&apos;ll sign a message to prove it&apos;s yours. It&apos;s free and sends no transaction.</p>
+
+              {groups.length > 0 ? (
+                <ul className="-mx-2 mt-5">
+                  {groups.map((g, i) => {
+                    const single = g.options.length === 1 ? g.options[0]! : null;
+                    const isOpen = expanded === g.name;
+                    return (
+                      <li key={g.name} className="stagger" style={{ "--i": i } as React.CSSProperties}>
+                        <button
+                          onClick={() => (single ? connect(single) : setExpanded(isOpen ? null : g.name))}
+                          aria-expanded={single ? undefined : isOpen}
+                          className={`tap press-row flex h-12 w-full items-center gap-3 rounded-[10px] px-2 text-left hover:bg-raised ${isOpen ? "bg-raised" : ""}`}
+                        >
+                          <WalletIcon wallet={g} size={26} />
+                          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{g.name}</span>
+                          {last === `wallet:${g.name}` ? lastTag : null}
+                          {single ? (
+                            <span className="flex items-center gap-1 text-[11.5px] text-faint">
+                              <ChainGlyph chain={single.chain} size={13} />
+                              {CHAIN_LABEL[single.chain]}
+                            </span>
+                          ) : (
+                            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className={`text-faint transition-transform duration-300 ease-out-soft ${isOpen ? "rotate-90" : ""}`} aria-hidden>
+                              <path d="M6 3.5L10.5 8 6 12.5" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          )}
+                        </button>
+                        {single ? null : (
+                          <div className="expand" data-open={isOpen}>
+                            <div>
+                              <div className="grid grid-cols-2 gap-2 px-2 pb-2 pt-1.5">
+                                {g.options.map((w) => (
+                                  <button key={w.id} onClick={() => connect(w)} className="tap flex h-9 items-center justify-center gap-2 rounded-[9px] border border-line text-[12.5px] font-medium hover:border-line-strong hover:bg-raised/60">
+                                    <ChainGlyph chain={w.chain} size={14} />
+                                    {w.chain === "solana" ? "Solana" : "Ethereum"}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : mobile ? (
+                <div className="mt-5">
+                  <p className="text-[12.5px] leading-[1.5] text-muted">Open Kingmaker in your wallet&apos;s browser to sign in with it.</p>
+                  <div className="mt-2.5 grid grid-cols-3 gap-2">
+                    {mobileWalletLinks(typeof window === "undefined" ? "" : window.location.href).map((l) => (
+                      <a key={l.name} href={l.href} className="tap flex h-9 items-center justify-center rounded-[10px] border border-line text-[12.5px] font-medium hover:border-line-strong">
+                        {l.name}
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-5 rounded-[10px] bg-raised/60 px-3.5 py-3 text-[12.5px] leading-[1.5] text-muted">
+                  No wallet found in this browser. Install{" "}
+                  <a href="https://phantom.com/download" target="_blank" rel="noreferrer" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+                    Phantom
+                  </a>{" "}
+                  for Solana or{" "}
+                  <a href="https://metamask.io/download" target="_blank" rel="noreferrer" className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+                    MetaMask
+                  </a>{" "}
+                  for Ethereum, then come back.
+                </p>
+              )}
+            </>
           ) : step.kind === "code" ? (
             <>
-              <button
+              <BackButton
                 onClick={() => {
                   setStep({ kind: "choose" });
                   setError(null);
                 }}
-                className="tap -ml-2 flex h-8 items-center gap-1 rounded-lg px-2 text-[12.5px] text-muted hover:bg-raised hover:text-fg"
-              >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-                  <path d="M10 3.5L5.5 8l4.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                Back
-              </button>
+              />
               <h2 className="mt-4 text-[19px] font-semibold tracking-[-0.02em]">Check your email</h2>
               <p className="mt-1 text-[13.5px] leading-[1.5] text-muted">
                 We sent a {CODE_LENGTH}-digit code to <span className="text-fg">{step.email}</span>.
@@ -386,7 +498,7 @@ export function SignInSheet() {
               <div className="mt-6 flex gap-2">
                 <button
                   onClick={() => {
-                    setStep({ kind: "choose" });
+                    setStep({ kind: "wallets" });
                     setBusy(null);
                     setError(null);
                   }}

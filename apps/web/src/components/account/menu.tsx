@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { ViewerSummary } from "@/lib/viewer";
 import { Avatar } from "./avatar";
@@ -18,7 +19,26 @@ const ITEM = "tap flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-le
  */
 export function AccountMenu({ me }: { me: ViewerSummary }) {
   const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<React.CSSProperties | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  /**
+   * The menu sits in its own layer, so the sidebar cannot clip it: above the button and as wide as
+   * it when the sidebar is open, beside the button when it is collapsed to icons.
+   */
+  const toggle = () => {
+    if (open) return setOpen(false);
+    const r = trigger.current?.getBoundingClientRect();
+    if (!r) return;
+    const collapsed = document.documentElement.dataset.nav === "collapsed";
+    setPlace(
+      collapsed
+        ? { left: r.right + 8, bottom: window.innerHeight - r.bottom, width: 236, transformOrigin: "bottom left" }
+        : { left: r.left, bottom: window.innerHeight - r.top + 6, width: Math.max(r.width, 220), transformOrigin: "bottom center" },
+    );
+    setOpen(true);
+  };
   const router = useRouter();
   const pathname = usePathname();
 
@@ -26,14 +46,18 @@ export function AccountMenu({ me }: { me: ViewerSummary }) {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!box.current?.contains(t) && !trigger.current?.contains(t)) setOpen(false);
     };
+    const onResize = () => setOpen(false);
+    window.addEventListener("resize", onResize);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onResize);
     };
   }, [open]);
 
@@ -67,42 +91,65 @@ export function AccountMenu({ me }: { me: ViewerSummary }) {
   }
 
   return (
-    <div ref={box} className="relative mx-2.5 mb-1">
-      {open ? (
-        <div className="rise panel absolute bottom-[calc(100%+6px)] left-0 z-50 w-[220px] p-1.5 shadow-2xl shadow-black/50">
-          <div className="px-2.5 pb-2 pt-1.5">
-            <p className="truncate text-[13px] font-medium">{me.name ?? "Your account"}</p>
-            {me.handle ? <p className="truncate text-[12px] text-faint">@{me.handle}</p> : null}
-          </div>
-          <div className="mb-1 h-px bg-line" />
-          <Link href="/profile" className={ITEM}>
-            Profile
-          </Link>
-          <Link href="/settings" className={ITEM}>
-            Settings
-          </Link>
-          <div className="my-1 h-px bg-line" />
-          <button onClick={signOut} className={ITEM}>
-            Sign out
-          </button>
-        </div>
-      ) : null}
+    <div className="mx-2.5 mb-1">
       <button
-        onClick={() => setOpen((o) => !o)}
+        ref={trigger}
+        onClick={toggle}
         aria-expanded={open}
         aria-haspopup="menu"
         className={`tap flex h-11 w-full items-center gap-2.5 rounded-lg px-2 text-left hover:bg-raised ${open ? "bg-raised" : ""}`}
       >
         <Avatar src={me.avatarUrl} seed={me.seed} name={me.name} size={24} />
         <span className="nav-label min-w-0 flex-1 leading-tight">
-          <span className="block truncate text-[13px] font-medium">{me.name ?? "Your account"}</span>
+          <span className="block truncate text-[13px] font-medium">{me.name ?? me.identity ?? "Your account"}</span>
           <span className="block truncate text-[11.5px] text-faint">{me.waitlisted ? "On the waitlist" : me.handle ? `@${me.handle}` : "Profile"}</span>
         </span>
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="nav-label shrink-0 text-faint" aria-hidden>
           <path d="M5 6.5L8 3.5l3 3M5 9.5l3 3 3-3" />
         </svg>
       </button>
+      {open && place
+        ? createPortal(
+            <div
+              ref={box}
+              role="menu"
+              style={place}
+              className="rise panel fixed z-[90] p-1.5 shadow-[0_20px_60px_-12px_rgb(0_0_0/0.65)]"
+            >
+              <div className="flex items-center gap-2.5 px-2 pb-2.5 pt-1.5">
+                <Avatar src={me.avatarUrl} seed={me.seed} name={me.name} size={32} />
+                <span className="min-w-0 leading-tight">
+                  <span className="block truncate text-[13.5px] font-medium">{me.name ?? "Your account"}</span>
+                  <span className="block truncate text-[12px] text-faint">{me.identity ?? (me.handle ? `@${me.handle}` : "")}</span>
+                </span>
+              </div>
+              <div className="mb-1 h-px bg-line" />
+              <Link href="/profile" role="menuitem" className={ITEM} onClick={() => setOpen(false)}>
+                <MenuIcon d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0" />
+                Profile
+              </Link>
+              <Link href="/settings" role="menuitem" className={ITEM} onClick={() => setOpen(false)}>
+                <MenuIcon d="M4 7h10m4 0h2M4 17h4m4 0h8M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM8 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z" />
+                Settings
+              </Link>
+              <div className="my-1 h-px bg-line" />
+              <button role="menuitem" onClick={signOut} className={ITEM}>
+                <MenuIcon d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 16l4-4-4-4M19 12H9" />
+                Sign out
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
+  );
+}
+
+function MenuIcon({ d }: { d: string }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden>
+      <path d={d} />
+    </svg>
   );
 }
 

@@ -1,6 +1,6 @@
 import "server-only";
 import { getDb, query } from "./db";
-import { isEvmAddress, shortAddress, type Chain } from "./identity";
+import { isEvmAddress, randomName, shortAddress, type Chain } from "./identity";
 import type { HomeState } from "./types";
 
 export interface Profile {
@@ -89,8 +89,9 @@ export async function ensureProfile(claims: Claims): Promise<Profile> {
 
   const meta = claims.user_metadata ?? {};
   const wallet = signInWallet(claims);
-  const email = str(claims.email);
-  const name = str(meta.full_name) ?? str(meta.name) ?? (wallet ? shortAddress(wallet.address) : email ? email.split("@")[0]! : null);
+  // A real name when Google gives one; otherwise a friendly random one ("Amber Falcon"), never an
+  // address or an email. The first-visit step lets people change it.
+  const name = str(meta.full_name) ?? str(meta.name) ?? randomName(wallet?.address ?? claims.sub).name;
   const avatar = str(meta.avatar_url) ?? str(meta.picture);
 
   const db = await getDb();

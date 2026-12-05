@@ -12,6 +12,7 @@ vi.mock('../src/lib/db', () => ({
 }));
 
 const { ensureProfile, readHome, saveHome, signInWallet, deleteAccount, userWallets } = await import('../src/lib/account');
+const { randomName } = await import('../src/lib/identity');
 
 const MIGRATIONS = path.resolve(import.meta.dirname, '../../../supabase/migrations');
 
@@ -63,7 +64,8 @@ describe('ensureProfile', () => {
 
     await user(B);
     const waiting = await ensureProfile({ sub: B, user_metadata: { custom_claims: { address: SOL, chain: 'solana' } } });
-    expect(waiting).toMatchObject({ role: 'member', access: 'waitlist', displayName: '7xKX…gAsU', seed: SOL });
+    expect(waiting).toMatchObject({ role: 'member', access: 'waitlist', displayName: randomName(SOL).name, seed: SOL });
+    expect(waiting.displayName).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
     expect(await readHome(B, false)).toBeNull();
     expect(await userWallets(B)).toMatchObject([{ network: 'solana', address: SOL, verified: true, is_primary: true }]);
 
