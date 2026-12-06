@@ -46,7 +46,14 @@ const MODEL_PRICES: Record<string, ModelPrice> = {
   },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
+  // Models a refused request can be re-run on by the server-side fallback.
+  'claude-opus-5': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-8': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2 },
 };
+
+/** Anthropic's web search tool: USD per search, on top of tokens. */
+export const WEB_SEARCH_USD = 0.01;
 
 export interface LlmUsage {
   inputTokens: number;

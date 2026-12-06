@@ -1,4 +1,5 @@
 import { evaluateAlerts } from './alerts';
+import { briefIfDue } from './brief';
 import { extractPending } from './extract/extract';
 import { readPosts } from './extract/read';
 import { processTranscripts } from './ingest/transcripts';
@@ -11,7 +12,7 @@ export const REFRESH_KEY = 'refresh';
 /** A run that has not reported for this long is taken to have died, and another may start. */
 export const REFRESH_STALE_MS = 6 * 60_000;
 
-export type RefreshStep = 'sources' | 'transcripts' | 'reading' | 'pricing' | 'marking' | 'done';
+export type RefreshStep = 'sources' | 'transcripts' | 'reading' | 'pricing' | 'marking' | 'brief' | 'done';
 
 export interface RefreshState {
   status: 'running' | 'done' | 'failed';
@@ -50,7 +51,8 @@ const limitNote = (what: string, blocked: { reason?: string } | undefined) => `$
  * (`due`) it polls only the feeds whose own interval has passed, so how often a paid source is
  * read is set per feed, not by how often the app asks. Progress is written to app_settings after
  * every step so the app can show it. Every paid request goes through the same spend limits as the
- * worker's, and a limit ends that step with a note, not the run. The daily brief is not written here.
+ * worker's, and a limit ends that step with a note, not the run. The day's brief is written by the
+ * first run after BRIEF_HOUR_UTC, so it stays current while the app is open even with no worker running.
  */
 export async function refresh(ctx: Ctx, opts: { due?: boolean } = {}): Promise<RefreshState> {
   const current = await readRefresh(ctx);
@@ -105,6 +107,11 @@ export async function refresh(ctx: Ctx, opts: { due?: boolean } = {}): Promise<R
         state.notes.push(limitNote('Reading new posts', stats.blocked));
         break;
       }
+      // Say so when posts could not be read at all, instead of finishing as if nothing was new.
+      if (stats.stoppedBy) {
+        state.notes.push(`New posts were fetched but not read: ${stats.stoppedBy}. They will be read on the next refresh once it is fixed.`);
+        break;
+      }
       if (stats.items + stats.failed === 0) break;
     }
 
@@ -131,6 +138,18 @@ export async function refresh(ctx: Ctx, opts: { due?: boolean } = {}): Promise<R
     const marked = await markSignals(ctx, 200);
     if (marked.blocked) state.notes.push(limitNote('Marking calls to market', marked.blocked));
     await evaluateAlerts(ctx);
+
+    state.step = 'brief';
+    await save(ctx, state);
+    try {
+      const brief = await briefIfDue(ctx);
+      if (brief) {
+        state.totals.claudeCost += brief.cost;
+        if (brief.status === 'budget_blocked') state.notes.push("Today's brief stopped at the spend limit.");
+      }
+    } catch (err) {
+      state.notes.push(`Today's brief could not be written (${(err instanceof Error ? err.message : String(err)).slice(0, 120)}).`);
+    }
 
     state.status = 'done';
     state.step = 'done';

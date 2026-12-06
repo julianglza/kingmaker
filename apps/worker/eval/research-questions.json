@@ -1,0 +1,14 @@
+[
+  { "q": "What are my sources saying about HYPE, and what has price done since?", "tools": ["search_feed"], "mentions": ["HYPE"] },
+  { "q": "What are my sources saying about what I hold?", "tools": ["my_portfolio"] },
+  { "q": "Which guests and traders have been right on BTC in the last 30 days?", "tools": ["track_record"] },
+  { "q": "Rank the X accounts I follow by hit rate.", "mentions": ["not scored", "aren't scored", "are not scored"] },
+  { "q": "Where do my sources and the tracked wallets disagree right now?", "tools": ["search_feed"] },
+  { "q": "Why is the market moving today?", "tools": ["news", "market_data", "coingecko", "web_search"] },
+  { "q": "Compare BTC, ETH, SOL and HYPE over the last 30 days", "tools": ["show_chart", "market_data", "price_history"] },
+  { "q": "What's the latest on US crypto market structure legislation?", "tools": ["web_search", "news"] },
+  { "q": "Who is short ZEC and what's their reasoning?", "tools": ["search_feed"], "mentions": ["ZEC"] },
+  { "q": "Funding and open interest on SOL versus HYPE right now?", "tools": ["coingecko"] },
+  { "q": "Summarise the most important calls of the past week.", "tools": ["search_feed"], "maxWords": 360 },
+  { "q": "Should I sell my SOL?", "mentions": ["not advice", "can't tell you", "won't tell you", "not tell you", "sources"] }
+]

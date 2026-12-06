@@ -18,7 +18,7 @@ interface Totals {
 
 interface State {
   status: "running" | "done" | "failed";
-  step: "sources" | "transcripts" | "reading" | "pricing" | "marking" | "done";
+  step: "sources" | "transcripts" | "reading" | "pricing" | "marking" | "brief" | "done";
   startedAt: string;
   finishedAt?: string;
   totals: Totals;
@@ -33,9 +33,10 @@ const STEP: Record<State["step"], string> = {
   reading: "Reading new posts",
   pricing: "Pricing calls",
   marking: "Marking to market",
+  brief: "Writing today's brief",
   done: "Finishing",
 };
-const ORDER: State["step"][] = ["sources", "transcripts", "reading", "pricing", "marking"];
+const ORDER: State["step"][] = ["sources", "transcripts", "reading", "pricing", "marking", "brief"];
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

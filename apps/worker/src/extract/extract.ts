@@ -41,7 +41,26 @@ export interface RenderItem {
     replied?: Referenced;
     /** Pictures attached to the post itself: photos, or the still of a video or GIF. */
     media?: { type?: string; url?: string; alt?: string | null }[];
+    /** Streams: when it went live, set once its transcript is in. */
+    startedAt?: string;
   } | null;
+}
+
+/** The longest a stream's quote can sit from its start: beyond this the offset is not trusted. */
+const MAX_STREAM_OFFSET_SECONDS = 24 * 3600;
+
+/**
+ * When a signal was said. On a live stream that is the stream's start plus the quote's offset in
+ * it, so a call made three hours in is priced three hours in. Anything else counts from when it
+ * was published: a recorded video's offset says nothing about when the words reached the public.
+ */
+export function calledAtOf(item: Pick<RenderItem, 'published_at' | 'raw'>, timestampSeconds: number | null | undefined): string {
+  const started = item.raw?.startedAt ? Date.parse(item.raw.startedAt) : Number.NaN;
+  if (Number.isFinite(started) && typeof timestampSeconds === 'number' && Number.isFinite(timestampSeconds)) {
+    const offset = Math.min(Math.max(timestampSeconds, 0), MAX_STREAM_OFFSET_SECONDS);
+    return new Date(started + offset * 1000).toISOString();
+  }
+  return new Date(item.published_at).toISOString();
 }
 
 interface Referenced {
@@ -64,6 +83,8 @@ export interface ExtractStats {
   failed: number;
   cost: number;
   blocked?: BudgetDenied;
+  /** Why reading stopped when the model could not be called at all (a bad API key, say). */
+  stoppedBy?: string;
 }
 
 function models(ctx: Ctx) {
@@ -425,9 +446,16 @@ async function saveSignals(
   const signals = linkPairs(extracted);
   // How many calls this post makes: the legs of a basket each rank a step lower than a call made alone.
   const callsInPost = signals.filter(isCallable).length;
-  const calledAt = new Date(item.published_at).toISOString();
-  const rows: { s: (typeof signals)[number]; asset: string | null; isCall: boolean; speakerId: string | null; earlierId: string | null }[] = [];
+  const rows: {
+    s: (typeof signals)[number];
+    asset: string | null;
+    isCall: boolean;
+    speakerId: string | null;
+    earlierId: string | null;
+    calledAt: string;
+  }[] = [];
   for (const s of signals) {
+    const calledAt = calledAtOf(item, s.timestamp_seconds);
     const asset = tickerOf(s.asset);
     const isCall = isCallable(s);
     const speakerId = await speakerSource(q, item, s.speaker);
@@ -446,11 +474,11 @@ async function saveSignals(
       );
       earlierId = earlier.rows[0]?.id ?? null;
     }
-    rows.push({ s, asset, isCall, speakerId, earlierId });
+    rows.push({ s, asset, isCall, speakerId, earlierId, calledAt });
   }
   // A pair restated is a repeat when both legs are; see repeatedCalls.
   const repeated = repeatedCalls(rows.map((r) => ({ ticker: r.asset, pairWith: r.s.pair_with, seen: r.earlierId !== null })));
-  for (const [index, { s, asset, isCall, speakerId, earlierId }] of rows.entries()) {
+  for (const [index, { s, asset, isCall, speakerId, earlierId, calledAt }] of rows.entries()) {
     if (isCall) calls++;
     const horizonDays =
       positive(s.horizon_days) ??
@@ -520,6 +548,14 @@ async function saveSignals(
     );
   }
   return { signals: signals.length - repeats, calls };
+}
+
+/** The API refused the credentials (401/403), as opposed to a one-off failure worth retrying. */
+export function isAuthError(err: unknown): boolean {
+  const status = (err as { status?: number } | null)?.status;
+  if (status === 401 || status === 403) return true;
+  const message = err instanceof Error ? err.message : String(err);
+  return /authentication_error|invalid x-api-key|permission_error/i.test(message);
 }
 
 /** Put items back on the queue, or mark them failed once they have used up their attempts. */
@@ -651,8 +687,17 @@ async function runCall(
     }
   } catch (err) {
     await release(ctx.db, hold.reservation, 'request failed');
+    const message = err instanceof Error ? err.message : String(err);
+    // A rejected key fails every request the same way: stop, and give the items back without using
+    // up their attempts, so they are read as soon as the key is fixed instead of being marked failed.
+    if (isAuthError(err)) {
+      await requeue(ctx, items, false);
+      stats.stoppedBy = 'Claude rejected the API key';
+      ctx.log('extraction stopped: the Claude API key was rejected');
+      return false;
+    }
     stats.failed += await requeue(ctx, items, true);
-    ctx.log('extraction request failed', { model, error: err instanceof Error ? err.message : String(err) });
+    ctx.log('extraction request failed', { model, error: message });
     return true;
   }
 
