@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ago, compactUsd, pct, price, tone } from "@/lib/format";
 import { findPair } from "@/lib/pairs";
 import type { FeedItem, Position, WatchRow } from "@/lib/types";
 import { AnimatedNumber } from "../animated-number";
 import { AssetChart } from "../asset-chart";
-import { Markdown } from "../markdown";
 import { Segmented, Tabs } from "../segmented";
 import { AssetIcon, Avatar, Empty, Pill, SinceCallChart, Skeleton, Sparkline } from "../ui";
 import { FeedGroup, FeedRow, openCall, rowFigure } from "./feed-row";
@@ -798,195 +797,6 @@ function Positions() {
   );
 }
 
-// ── Brief ────────────────────────────────────────────────────────────────────
-
-interface BriefGist {
-  date: string;
-  headline: string | null;
-  summary: string;
-  stats: { calls: number; longs: number; shorts: number; resolved: number; hits: number; traderLongUsd: number; traderShortUsd: number } | null;
-  watch: string[];
-  money?: string | null;
-  split?: { asset: string; note: string }[];
-  themes?: string[];
-}
-
-/** The parts of a brief after the headline and summary, in the order they earn space. */
-const BRIEF_PARTS = ["stats", "watch", "money", "split", "themes"] as const;
-type BriefPart = (typeof BRIEF_PARTS)[number];
-const LINE = 20; // the summary's line height
-const GAP = 14; // space between parts
-
-function BriefStats({ s }: { s: NonNullable<BriefGist["stats"]> }) {
-  const grown = useGrown();
-  const lean = s.longs + s.shorts > 0 ? Math.round((s.longs / (s.longs + s.shorts)) * 100) : null;
-  return (
-    <div>
-      <div className="flex h-1 gap-px overflow-hidden rounded-full" title="Tracked wallets: long against short, in dollars">
-        <span className={`bg-up ${GROW}`} style={{ flexGrow: grown ? s.traderLongUsd : 0.001 }} />
-        <span className={`bg-down ${GROW}`} style={{ flexGrow: grown ? s.traderShortUsd : 0.001 }} />
-      </div>
-      <div className="mt-2 grid grid-cols-3 gap-2">
-        <div>
-          <p className="label">Calls</p>
-          <p className="num mt-1 text-[13.5px]">{s.calls}</p>
-        </div>
-        <div>
-          <p className="label">Lean</p>
-          <p className={`num mt-1 text-[13.5px] ${lean === null ? "" : lean >= 50 ? "text-up" : "text-down"}`}>{lean === null ? "–" : `${lean >= 50 ? lean : 100 - lean}% ${lean >= 50 ? "long" : "short"}`}</p>
-        </div>
-        <div>
-          <p className="label">Money</p>
-          <p className={`num mt-1 text-[13.5px] ${s.traderLongUsd >= s.traderShortUsd ? "text-up" : "text-down"}`}>{s.traderLongUsd >= s.traderShortUsd ? "Net long" : "Net short"}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** One optional part of the brief, or null when the brief has nothing for it. */
-function briefPart(part: BriefPart, data: BriefGist) {
-  switch (part) {
-    case "stats":
-      return data.stats ? <BriefStats s={data.stats} /> : null;
-    case "watch":
-      return data.watch.length > 0 ? (
-        <div>
-          <p className="label">Watch</p>
-          <ul className="mt-1.5 space-y-1">
-            {data.watch.map((w) => (
-              <li key={w} className="flex gap-2 text-[13.5px] leading-5 text-fg/90">
-                <span className="mt-[8px] h-1 w-1 shrink-0 rounded-full bg-faint" />
-                {w}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null;
-    case "money":
-      return data.money ? (
-        <div>
-          <p className="label">Wallets</p>
-          <p className="mt-1.5 text-[13.5px] leading-5 text-muted">{data.money}</p>
-        </div>
-      ) : null;
-    case "split":
-      return data.split && data.split.length > 0 ? (
-        <div>
-          <p className="label">Split</p>
-          <ul className="mt-1.5 space-y-1.5">
-            {data.split.map((d) => (
-              <li key={d.asset} className="text-[13.5px] leading-5 text-muted">
-                <span className="font-semibold text-fg">{d.asset}</span> {d.note}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null;
-    case "themes":
-      return data.themes && data.themes.length > 0 ? (
-        <div>
-          <p className="label">Themes</p>
-          <p className="mt-1.5 flex flex-wrap gap-1.5">
-            {data.themes.map((t) => (
-              <span key={t} className="rounded-full bg-raised px-2.5 py-0.5 text-[12.5px] text-muted">
-                {t}
-              </span>
-            ))}
-          </p>
-        </div>
-      ) : null;
-  }
-}
-
-/**
- * The brief, fitted to whatever size the module is. The headline always shows. Below it the
- * summary takes the lines that are left, and the other parts (the numbers, what to watch, what
- * tracked wallets are doing, where sources split, the themes) join in that order while each still fits whole. A
- * hidden copy of every part, at the same width, gives their heights.
- */
-function BriefBody({ data }: { data: BriefGist }) {
-  const box = useRef<HTMLDivElement>(null);
-  const head = useRef<HTMLParagraphElement>(null);
-  const shadow = useRef<HTMLDivElement>(null);
-  const parts = BRIEF_PARTS.map((k) => [k, briefPart(k, data)] as const).filter(([, node]) => node !== null);
-  const [fit, setFit] = useState<{ shown: BriefPart[]; lines: number }>({ shown: [], lines: 3 });
-
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const measure = () => {
-      const room = el.clientHeight - (head.current?.offsetHeight ?? 0);
-      const height = (k: string) => (shadow.current?.querySelector<HTMLElement>(`[data-part="${k}"]`)?.offsetHeight ?? 0) + GAP;
-      const summaryLines = Math.ceil((shadow.current?.querySelector<HTMLElement>('[data-part="summary"]')?.offsetHeight ?? 0) / LINE);
-      // Two lines of summary come before any other part; past that, parts and summary share the rest.
-      const reserve = Math.min(summaryLines, 2) * LINE + 8;
-      let left = room - reserve;
-      const shown: BriefPart[] = [];
-      for (const [k] of parts) {
-        const h = height(k);
-        if (h > left) break;
-        shown.push(k);
-        left -= h;
-      }
-      const lines = Math.max(0, Math.min(summaryLines, Math.floor((left + reserve - 8) / LINE)));
-      setFit((f) => (f.lines === lines && f.shown.join() === shown.join() ? f : { shown, lines }));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]);
-
-  return (
-    <Link href="/research" className="row relative flex h-full flex-col overflow-hidden px-4 pb-3.5 pt-1">
-      <div ref={box} className="flex min-h-0 flex-1 flex-col">
-        <p ref={head} className="text-[15px] font-semibold leading-5 tracking-[-0.01em]">
-          {data.headline}
-        </p>
-        {fit.lines > 0 ? (
-          <p className="mt-2 text-[14px] leading-5 text-muted" style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: fit.lines, overflow: "hidden" }}>
-            {data.summary}
-          </p>
-        ) : null}
-        {/* The parts sit at the foot of the module, so extra height opens space above them, not below. */}
-        <div className="mt-auto">
-          {parts
-            .filter(([k]) => fit.shown.includes(k))
-            .map(([k, node]) => (
-              <div key={k} style={{ paddingTop: GAP }}>
-                {node}
-              </div>
-            ))}
-        </div>
-      </div>
-      {/* Invisible copy at the same width, for measuring. */}
-      <div ref={shadow} aria-hidden className="pointer-events-none invisible absolute inset-x-4 top-0">
-        <p data-part="summary" className="text-[14px] leading-5">
-          {data.summary}
-        </p>
-        {parts.map(([k, node]) => (
-          <div key={k} data-part={k}>
-            {node}
-          </div>
-        ))}
-      </div>
-    </Link>
-  );
-}
-
-/** Today's brief, fitted to the module: one line at the smallest, the whole picture when there is room. */
-function Brief() {
-  const { data, loading } = useModule<BriefGist | null>("brief", {}, 600);
-  const day = data ? new Date(`${data.date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : null;
-  return (
-    <Frame id="brief" title="Brief" href="/research" controls={day ? <span className="num text-[12.5px] text-faint">{day}</span> : null}>
-      {loading ? <Skeleton rows={3} height={36} /> : !data ? <Empty title="No brief yet">The worker writes one each day.</Empty> : <BriefBody data={data} />}
-    </Frame>
-  );
-}
-
 // ── News ─────────────────────────────────────────────────────────────────────
 
 function News() {
@@ -1257,71 +1067,6 @@ function Chart() {
   );
 }
 
-/** Every module that can be placed on the home screen. Sizes are in grid units (12 columns). */
-interface Holdings {
-  address: string | null;
-  tokens: { mint: string; symbol: string; name: string | null; amount: number; valueUsd: number | null }[];
-  calls: { id: string; direction: string | null; symbol: string; who: string; return_pct: number | null }[];
-}
-
-function HoldingsModule() {
-  const { data, loading } = useModule<Holdings>("holdings", {}, 300);
-  const grown = useGrown();
-  const tokens = data?.tokens ?? [];
-  const total = tokens.reduce((n, t) => n + (t.valueUsd ?? 0), 0);
-  const lean = (symbol: string) => {
-    const calls = (data?.calls ?? []).filter((c) => c.symbol.toUpperCase() === symbol.toUpperCase());
-    return { longs: calls.filter((c) => c.direction === "long").length, shorts: calls.filter((c) => c.direction === "short").length, first: calls[0]?.id };
-  };
-  return (
-    <Frame id="holdings" title="Holdings" href="/settings">
-      {loading ? (
-        <Skeleton rows={5} height={34} />
-      ) : !data?.address ? (
-        <Empty title="No wallet connected">Add a Solana address in Settings.</Empty>
-      ) : tokens.length === 0 ? (
-        <Empty title="Nothing held" />
-      ) : (
-        <>
-          <div className="px-4 pb-2.5 pt-1">
-            <AnimatedNumber value={total} format={compactUsd} className="num text-[22px] leading-none" />
-            {/* One segment per holding, sized by value. */}
-            <div className="mt-2 flex h-1.5 gap-px overflow-hidden rounded-full">
-              {tokens.slice(0, 8).map((t, i) => (
-                <span key={t.mint} className={`bg-accent ${GROW}`} style={{ flexGrow: grown ? Math.max(0.5, t.valueUsd ?? 0) : 0.001, opacity: 1 - i * 0.11 }} />
-              ))}
-            </div>
-          </div>
-          <ul>
-            {tokens.map((t, i) => {
-              const l = lean(t.symbol);
-              return (
-                <li key={t.mint} className="stagger" style={{ "--i": i } as React.CSSProperties}>
-                  <button onClick={() => l.first && openCall(l.first)} disabled={!l.first} className="row flex h-11 w-full items-center gap-2.5 border-t border-line px-4 text-left disabled:cursor-default">
-                    <span className="w-16 truncate text-[14px] font-semibold">{t.symbol}</span>
-                    <span className="min-w-0 flex-1 text-[12.5px]">
-                      {l.longs + l.shorts > 0 ? (
-                        <>
-                          <span className="num text-up">{l.longs} long</span>
-                          <span className="text-faint"> · </span>
-                          <span className="num text-down">{l.shorts} short</span>
-                        </>
-                      ) : (
-                        <span className="text-faint">not in your feed</span>
-                      )}
-                    </span>
-                    <span className="num text-[14px] font-medium">{compactUsd(t.valueUsd)}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-    </Frame>
-  );
-}
-
 function AlertsModule() {
   const { data, loading } = useModule<{ id: string; kind: string; payload: { title?: string; detail?: string; signalId?: string }; triggered_at: string }[]>("alerts", {}, 60);
   const now = useNow();
@@ -1350,12 +1095,12 @@ function AlertsModule() {
   );
 }
 
+/** Every module that can be placed on the home screen. Sizes are in grid units (12 columns). */
 export const MODULES: Record<string, ModuleDef> = {
   feed: { title: "Feed", about: "Calls and takes from your sources, Hyperliquid positions included", component: Feed, w: 6, h: 24, minW: 3, minH: 8 },
   top: { title: "Leaderboard", about: "The best or worst calls of a period: top 1, 3, 5 or 10", component: Leaderboard, w: 3, h: 9, minW: 3, minH: 9 },
   watchlist: { title: "Watchlist", about: "Live prices for the coins you choose", component: Watchlist, w: 3, h: 12, minW: 2, minH: 5 },
   chart: { title: "Chart", about: "Candles for any asset with your sources' calls marked", component: Chart, w: 6, h: 11, minW: 3, minH: 7 },
-  brief: { title: "Brief", about: "Today in one line, two sentences and three numbers", component: Brief, w: 3, h: 7, minW: 3, minH: 5 },
   positions: { title: "Trader positions", about: "Open positions of the wallets you track, with net exposure", component: Positions, w: 3, h: 11, minW: 3, minH: 6 },
   discussed: { title: "Most discussed", about: "Where your sources lean long or short, asset by asset", component: Discussed, w: 3, h: 10, minW: 3, minH: 6 },
   liquidations: { title: "Liquidations", about: "Longs and shorts liquidated on Hyperliquid in 24 hours", component: Liquidations, w: 3, h: 10, minW: 3, minH: 5 },
@@ -1366,6 +1111,5 @@ export const MODULES: Record<string, ModuleDef> = {
   trending: { title: "Trending", about: "Most searched coins on CoinGecko", component: Trending, w: 3, h: 9, minW: 2, minH: 5 },
   sectors: { title: "Sectors", about: "Best and worst performing sectors today", component: Sectors, w: 3, h: 11, minW: 2, minH: 5 },
   alerts: { title: "Alerts", about: "Alerts that fired, newest first", component: AlertsModule, w: 3, h: 8, minW: 2, minH: 4 },
-  holdings: { title: "Holdings", about: "Your Solana wallet against what your sources say", component: HoldingsModule, w: 3, h: 9, minW: 2, minH: 5 },
   scorecard: { title: "Scorecard", about: "Hit rate and the best-performing sources", component: Scorecard, w: 3, h: 9, minW: 2, minH: 5 },
 };

@@ -134,17 +134,17 @@ export interface WalletToken {
 }
 
 /** Prices and names for Solana token mints, from CoinGecko's onchain data. */
-export async function solanaTokens(mints: string[]): Promise<Map<string, { symbol: string; name: string; priceUsd: number | null; image: string | null }>> {
-  const out = new Map<string, { symbol: string; name: string; priceUsd: number | null; image: string | null }>();
+export async function solanaTokens(mints: string[]): Promise<Map<string, { symbol: string; name: string; priceUsd: number | null; image: string | null; coingeckoId: string | null }>> {
+  const out = new Map<string, { symbol: string; name: string; priceUsd: number | null; image: string | null; coingeckoId: string | null }>();
   for (let i = 0; i < mints.length; i += 30) {
     const batch = mints.slice(i, i + 30);
-    const data = await cg<{ data?: { attributes: { address: string; symbol: string; name: string; price_usd?: string | null; image_url?: string | null } }[] }>(
+    const data = await cg<{ data?: { attributes: { address: string; symbol: string; name: string; price_usd?: string | null; image_url?: string | null; coingecko_coin_id?: string | null } }[] }>(
       "solana_tokens",
       `/onchain/networks/solana/tokens/multi/${batch.join(",")}`,
     );
     for (const { attributes: a } of data?.data ?? []) {
       const image = a.image_url && !a.image_url.includes("missing") ? a.image_url : null;
-      out.set(a.address, { symbol: a.symbol, name: a.name, priceUsd: a.price_usd ? Number(a.price_usd) : null, image });
+      out.set(a.address, { symbol: a.symbol, name: a.name, priceUsd: a.price_usd ? Number(a.price_usd) : null, image, coingeckoId: a.coingecko_coin_id ?? null });
     }
   }
   return out;

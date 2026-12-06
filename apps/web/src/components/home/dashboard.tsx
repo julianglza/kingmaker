@@ -9,10 +9,11 @@ import { HomeCtx } from "./frame";
 import { Refresh } from "./refresh";
 import { MODULES as CORE_MODULES } from "./modules";
 import { MARKET_MODULES } from "./modules-market";
+import { PERSONAL_MODULES } from "./modules-personal";
 import type { ModuleDef } from "./frame";
 
 /** Every module that can be placed: the feed and source modules plus the market ones. */
-const MODULES: Record<string, ModuleDef> = { ...CORE_MODULES, ...MARKET_MODULES };
+const MODULES: Record<string, ModuleDef> = { ...CORE_MODULES, ...PERSONAL_MODULES, ...MARKET_MODULES };
 
 const COLS = 12;
 /** The default screen is this many rows tall, and the rows are sized so that fills the window exactly. */

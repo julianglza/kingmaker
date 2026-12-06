@@ -287,6 +287,15 @@ export async function asset(id: string): Promise<AssetRow | null> {
   )[0] ?? null;
 }
 
+export interface MarketSnapshot {
+  at: string;
+  marketCap: number | null;
+  marketCapChange24h: number | null;
+  btcDominance: number | null;
+  fearGreed: { value: number; label: string } | null;
+  coins: { id: string; symbol: string; price: number | null; change24h: number | null; change7d: number | null }[];
+}
+
 export interface BriefStats {
   calls: number;
   takes: number;
@@ -299,19 +308,70 @@ export interface BriefStats {
   traderShortUsd: number;
   sources: number;
   assets: { symbol: string; longs: number; shorts: number }[];
+  /** v3 and later. */
+  opened?: number;
+  closed?: number;
+  market?: MarketSnapshot | null;
+  /** v4: what tracked wallets did with real money in the period. */
+  moves?: BriefMove[];
 }
 
-/** The structured brief the worker writes. Older briefs have only `content`. */
+export interface BriefMove {
+  id: string;
+  who: string;
+  asset: string | null;
+  direction: string | null;
+  change: string;
+  size_usd: number | null;
+}
+
+/** v4: the day's stories. Older briefs are turned into these from their disagreements and themes. */
+export interface BriefStory {
+  title: string;
+  kind: "split" | "consensus" | "theme";
+  asset: string | null;
+  note: string;
+  /** v4 and later: one sentence for the story's card. */
+  card?: string;
+  long_ids: string[];
+  short_ids: string[];
+  key_ids: string[];
+}
+
+export interface BriefNews {
+  title: string;
+  url: string;
+  source: string;
+  postedAt: string;
+  why: string;
+}
+
+/** A watch item: a plain string before v3, a thing and when it is due from v3. */
+export type BriefWatch = string | { text: string; when: string | null };
+
+/** The structured brief the worker writes. Older briefs have only `content`; fields marked v3 are newer. */
 export interface BriefData {
+  version?: string;
+  /** The window the brief covers, in hours before generatedAt. */
+  hours?: number;
   headline: string;
   summary: string;
   stats: BriefStats;
+  /** v3: three lines that replace the summary paragraph. */
+  bullets?: string[];
+  since_yesterday?: string | null;
+  market?: string;
   calls: { id: string; why: string }[];
-  disagreements: { asset: string; note: string; long_ids: string[]; short_ids: string[] }[];
+  /** v4 and later. */
+  stories?: BriefStory[];
+  /** Before v4. */
+  disagreements?: { asset: string; note: string; long_ids: string[]; short_ids: string[] }[];
   positioning: { note: string; ids: string[] };
-  themes: { title: string; text: string; ids: string[] }[];
+  /** Before v4. */
+  themes?: { title: string; text: string; ids: string[] }[];
+  news?: BriefNews[];
   scorecard: string | null;
-  watch: string[];
+  watch: BriefWatch[];
   generatedAt: string;
 }
 
@@ -323,9 +383,10 @@ export interface Brief {
   created_at: string;
 }
 
+/** The shared daily briefs, newest first. Per-person parts (holdings) live in brief_holdings. */
 export async function latestBriefs(limit = 7): Promise<Brief[]> {
   return query<Brief>(
-    "select brief_date::text as brief_date, title, content, data, created_at from briefs order by brief_date desc limit $1",
+    "select brief_date::text as brief_date, title, content, data, created_at from briefs where user_id is null order by brief_date desc limit $1",
     [limit],
   );
 }

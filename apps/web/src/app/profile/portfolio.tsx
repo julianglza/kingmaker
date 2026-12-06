@@ -18,6 +18,8 @@ interface Token {
   amount: number;
   priceUsd: number | null;
   valueUsd: number | null;
+  chain?: string;
+  coingeckoId?: string | null;
 }
 interface Call {
   id: string;
@@ -25,14 +27,17 @@ interface Call {
   thesis: string;
   return_pct: number | null;
   symbol: string;
+  coingecko_id?: string | null;
   who: string;
 }
 interface Result {
   address: string;
+  network?: "solana" | "ethereum";
   tokens: Token[];
   calls: Call[];
 }
 
+const CHAIN_NAMES: Record<string, string> = { base: "Base", arbitrum: "Arbitrum", optimism: "Optimism", bsc: "BNB Chain" };
 const usd = (n: number | null) => (n === null ? "–" : `$${n.toLocaleString("en-US", { maximumFractionDigits: n >= 100 ? 0 : 2 })}`);
 const amount = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n >= 1000 ? 0 : 4 });
 
@@ -45,13 +50,15 @@ function TokenIcon({ t }: { t: Token }) {
 }
 
 /**
- * The portfolio: the chosen Solana wallet's tokens, priced, each with what the sources said about
+ * The portfolio: the chosen wallet's tokens (Solana, or EVM across Ethereum, Base, Arbitrum,
+ * Optimism and BNB Chain), priced, each with what the sources said about
  * it folded underneath. Read-only: only public balances are read, nothing is signed.
  */
 export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editable: boolean }) {
   const router = useRouter();
-  const solana = wallets.filter((w) => w.network === "solana");
+  const solana = wallets.filter((w) => w.network === "solana" || w.network === "ethereum");
   const primary = solana.find((w) => w.is_primary) ?? solana[0] ?? null;
+  const chainOf = (a: string | null) => (a?.startsWith("0x") ? "ethereum" : "solana") as "solana" | "ethereum";
   const [address, setAddress] = useState<string | null>(primary?.address ?? null);
   const [data, setData] = useState<Result | null>(null);
   const [loading, setLoading] = useState(false);
@@ -97,7 +104,7 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
     setMenu(false);
     if (w.address === address) return;
     setData(null);
-    // Reading a wallet makes it the one shown here and in the Holdings module.
+    // Reading a wallet makes it the one shown here; the Holdings module shows every saved wallet merged.
     if (await load(w.address)) router.refresh();
   }
 
@@ -119,17 +126,22 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
     }
   }
 
-  /** Reads the address from a Solana wallet in the browser. Nothing is signed. */
+  /** Reads the address from a Solana or EVM wallet in the browser. Nothing is signed. */
   async function fromBrowserWallet() {
-    const w = window as unknown as { phantom?: { solana?: { connect: () => Promise<{ publicKey: { toString(): string } }> } }; solana?: { connect: () => Promise<{ publicKey: { toString(): string } }> } };
+    const w = window as unknown as {
+      phantom?: { solana?: { connect: () => Promise<{ publicKey: { toString(): string } }> } };
+      solana?: { connect: () => Promise<{ publicKey: { toString(): string } }> };
+      ethereum?: { request: (args: { method: string }) => Promise<string[]> };
+    };
     const provider = w.phantom?.solana ?? w.solana;
-    if (!provider) {
-      setError("No Solana wallet in this browser. Paste an address instead.");
-      return;
-    }
     try {
-      const { publicKey } = await provider.connect();
-      await watch(publicKey.toString());
+      if (provider) {
+        const { publicKey } = await provider.connect();
+        await watch(publicKey.toString());
+      } else if (w.ethereum) {
+        const [account] = await w.ethereum.request({ method: "eth_requestAccounts" });
+        if (account) await watch(account);
+      } else setError("No wallet in this browser. Paste an address instead.");
     } catch {
       setError("The wallet didn't connect.");
     }
@@ -137,8 +149,9 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
 
   const total = data?.tokens.reduce((sum, t) => sum + (t.valueUsd ?? 0), 0) ?? 0;
   const callsBySymbol = new Map<string, Call[]>();
+  // Calls are keyed by coin id where the feed knows it, so two tokens sharing a ticker never share calls.
   for (const c of data?.calls ?? []) {
-    const key = c.symbol.toUpperCase();
+    const key = c.coingecko_id ?? c.symbol.toUpperCase();
     callsBySymbol.set(key, [...(callsBySymbol.get(key) ?? []), c]);
   }
 
@@ -149,7 +162,7 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
         {address ? (
           <div ref={menuBox} className="relative ml-auto">
             <button onClick={() => setMenu((m) => !m)} aria-expanded={menu} className={`tap flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[12.5px] hover:border-line-strong ${menu ? "border-line-strong bg-raised" : ""}`}>
-              <ChainGlyph chain="solana" size={13} />
+              <ChainGlyph chain={chainOf(address)} size={13} />
               <span className="num">{shortAddress(address)}</span>
               <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={`text-faint transition-transform duration-300 ease-out-soft ${menu ? "rotate-180" : ""}`} aria-hidden>
                 <path d="M4 6l4 4 4-4" />
@@ -160,7 +173,7 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
                 {solana.map((w) => (
                   <div key={w.id} className="group flex items-center rounded-lg hover:bg-raised">
                     <button role="menuitemradio" aria-checked={w.address === address} onClick={() => choose(w)} className="flex h-10 min-w-0 flex-1 items-center gap-2.5 px-2.5 text-left">
-                      <ChainGlyph chain="solana" size={14} />
+                      <ChainGlyph chain={w.network} size={14} />
                       <span className="min-w-0 flex-1 leading-tight">
                         <span className="num block truncate text-[12.5px]">{shortAddress(w.address)}</span>
                         <span className="block text-[11px] text-faint">{w.verified ? "Signed in with" : "Watched"}</span>
@@ -207,17 +220,17 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
             }}
           >
             <span className="field-frame flex h-9 min-w-[200px] flex-1 items-center gap-2 rounded-[10px] border border-line bg-bg px-3 hover:border-line-strong">
-              <ChainGlyph chain="solana" size={13} />
+              <ChainGlyph chain={chainOf(draft.trim() || null)} size={13} />
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Paste a Solana address"
+                placeholder="Paste a Solana or EVM address"
                 spellCheck={false}
                 autoCapitalize="none"
                 autoCorrect="off"
                 data-1p-ignore
                 className="num min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:font-sans placeholder:text-faint"
-                aria-label="Solana address"
+                aria-label="Wallet address"
               />
             </span>
             <button type="submit" disabled={!draft.trim() || loading} className="tap h-9 rounded-[10px] bg-fg px-3.5 text-[12.5px] font-medium text-bg hover:opacity-90 disabled:opacity-40">
@@ -254,7 +267,7 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
           ) : (
             <ul className="pb-1.5">
               {data.tokens.map((t, i) => {
-                const calls = callsBySymbol.get(t.symbol.toUpperCase()) ?? [];
+                const calls = callsBySymbol.get(t.coingeckoId ?? t.symbol.toUpperCase()) ?? [];
                 const isOpen = openToken === t.mint;
                 return (
                   <li key={t.mint} className="stagger border-t border-line first:border-t-0" style={{ "--i": i } as React.CSSProperties}>
@@ -276,6 +289,7 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
                         </span>
                         <span className="mt-0.5 block truncate text-[12px] text-faint">
                           <span className="num">{amount(t.amount)}</span> {t.name ?? ""}
+                          {t.chain && t.chain !== "solana" && t.chain !== "ethereum" ? <span className="text-faint"> · {CHAIN_NAMES[t.chain] ?? t.chain}</span> : null}
                         </span>
                       </span>
                       <span className="text-right leading-tight">
