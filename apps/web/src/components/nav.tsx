@@ -16,8 +16,9 @@ const GROUPS: { title: string | null; items: Item[] }[] = [
     title: null,
     items: [
       { href: "/", label: "Home", icon: "M4 11l8-7 8 7v9h-5v-6H9v6H4v-9z" },
+      // A whole magnifier: a closed circle and its handle.
+      { href: "/research", label: "Research", icon: "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM16.2 16.2L20 20" },
       { href: "/markets", label: "Markets", icon: "M4 17l5-6 4 3 7-9" },
-      { href: "/research", label: "Research", icon: "M11 4a7 7 0 1 0 4.9 12l4.1 4" },
       { href: "/sources", label: "Sources", icon: "M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19m16 0v-1.5a3.5 3.5 0 0 0-2.5-3.35M14.5 4.2a3.5 3.5 0 0 1 0 6.6M13.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z" },
       { href: "/settings", label: "Settings", icon: "M4 7h10m4 0h2M4 17h4m4 0h8M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM8 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z" },
     ],
@@ -25,7 +26,7 @@ const GROUPS: { title: string | null; items: Item[] }[] = [
 ];
 
 // Phones: Settings is reached from the profile, which takes its place in the tab bar.
-const MOBILE = ["/", "/markets", "/research", "/sources", "/profile"];
+const MOBILE = ["/", "/research", "/markets", "/sources", "/profile"];
 const PROFILE: Item = { href: "/profile", label: "Profile", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0" };
 
 function Icon({ d, size = 19 }: { d: string; size?: number }) {

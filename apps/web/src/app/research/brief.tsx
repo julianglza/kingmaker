@@ -1,272 +1,422 @@
-import Link from "next/link";
 import { Markdown } from "@/components/markdown";
-import { AssetIcon, Avatar, Empty, Pill, SinceCallChart } from "@/components/ui";
-import { compactUsd, pct, tone } from "@/lib/format";
+import Link from "next/link";
+import { AssetIcon, Empty } from "@/components/ui";
+import type { HoldingsBrief } from "@/lib/brief-holdings";
+import { storiesOf } from "@/lib/brief-shape";
+import { fearGreedIndex, globalMarket, markets } from "@/lib/cg";
+import { query } from "@/lib/db";
+import { compactUsd, pct, price, tone } from "@/lib/format";
 import { feedItems } from "@/lib/modules";
-import { latestBriefs, type BriefData } from "@/lib/queries";
+import type { Brief, BriefData } from "@/lib/queries";
 import type { FeedItem } from "@/lib/types";
+import { DayNav, FluidLine, MoreCalls, Moves, StoryBoard, type StoryView } from "./front";
+import { Holdings } from "./parts";
 
 const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+const timeLabel = (iso: string) => `${new Date(iso).toISOString().slice(11, 16)} UTC`;
+const MAJORS = ["bitcoin", "ethereum", "solana"];
+/** An older brief has no card line for its stories: its note's first sentence stands in. */
+const firstSentence = (text: string) => text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
 
-function Split({ left, right, leftLabel, rightLabel }: { left: number; right: number; leftLabel: string; rightLabel: string }) {
+/** A long/short meter that fills in from nothing. */
+function Meter({ left, right }: { left: number; right: number }) {
   return (
-    <div>
-      <div className="flex h-1.5 gap-px overflow-hidden rounded-full bg-raised">
-        {left > 0 ? <span className="bg-up" style={{ flexGrow: left }} /> : null}
-        {right > 0 ? <span className="bg-down" style={{ flexGrow: right }} /> : null}
-      </div>
-      <div className="mt-1.5 flex justify-between text-[11px]">
-        <span className="num text-up">{leftLabel}</span>
-        <span className="num text-down">{rightLabel}</span>
-      </div>
-    </div>
+    <span className="mt-1.5 flex h-1.5 gap-px overflow-hidden rounded-full bg-hover">
+      {left > 0 ? <span className="grow-in bg-up" style={{ flexGrow: left }} /> : null}
+      {right > 0 ? <span className="grow-in bg-down" style={{ flexGrow: right }} /> : null}
+    </span>
   );
 }
 
-function Tile({ label, value, children }: { label: string; value: React.ReactNode; children?: React.ReactNode }) {
-  return (
-    <div className="min-w-0 rounded-xl border border-line bg-bg/40 px-3.5 py-3">
-      <p className="label">{label}</p>
-      <p className="num mt-1 text-[22px] leading-none">{value}</p>
-      {children ? <div className="mt-2.5">{children}</div> : null}
-    </div>
-  );
+interface PulseCoin {
+  id: string;
+  symbol: string;
+  price: number | null;
+  change24h: number | null;
+  spark: number[];
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="mb-2.5 mt-7 text-[13px] font-medium text-muted">{children}</h3>;
-}
-
-/** A small reference to someone in the feed: opens their call on the home screen. */
-function Chip({ item }: { item: FeedItem }) {
-  return (
-    <Link href={`/?open=${item.id}`} className="tap inline-flex h-6 items-center gap-1.5 rounded-full border border-line pl-0.5 pr-2 text-[11.5px] hover:border-line-strong">
-      <Avatar src={item.avatar} name={item.who} size={18} />
-      <span className="max-w-[120px] truncate">{item.who}</span>
-      {item.sourceKind === "trader" && item.sizeUsd ? <span className="num text-faint">{compactUsd(item.sizeUsd)}</span> : null}
-    </Link>
-  );
-}
-
-/** One call the brief singled out, with its live numbers. */
-function CallCard({ item, why, index }: { item: FeedItem; why: string; index: number }) {
-  const scored = item.kind !== "take" && item.entry !== null && (item.direction === "long" || item.direction === "short");
-  const figure = scored ? item.returnPct : item.movePct;
-  return (
-    <Link href={`/?open=${item.id}`} className="row stagger flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0" style={{ "--i": index } as React.CSSProperties}>
-      <span className="num w-4 shrink-0 text-[11px] text-faint">{index + 1}</span>
-      <Avatar src={item.avatar} name={item.who} size={30} />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          {item.symbol ? (
-            <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold">
-              <AssetIcon src={item.assetImage} symbol={item.symbol} size={15} />
-              {item.symbol}
-            </span>
-          ) : null}
-          {item.direction === "long" ? <Pill tone="up">Long</Pill> : item.direction === "short" ? <Pill tone="down">Short</Pill> : null}
-          <span className="truncate text-[12px] text-muted">{item.who}</span>
-        </div>
-        <p className="mt-1 text-[13px] leading-[1.5] text-fg/85">{why}</p>
-      </div>
-      {item.track.length > 1 && item.entry !== null ? (
-        <span className="hidden shrink-0 sm:block">
-          <SinceCallChart data={item.track} entry={item.entry} direction={scored ? (item.direction as "long" | "short") : "neutral"} width={84} height={30} />
-        </span>
-      ) : null}
-      {figure !== null ? (
-        <span className="w-[56px] shrink-0 text-right">
-          <span className={`num block text-[13.5px] font-medium ${tone(figure)}`}>{pct(figure)}</span>
-          <span className="block text-[10px] text-faint">{scored ? "since call" : "since"}</span>
-        </span>
-      ) : null}
-    </Link>
-  );
-}
-
-async function Report({ data, date }: { data: BriefData; date: string }) {
-  const ids = [...data.calls.map((c) => c.id), ...data.disagreements.flatMap((d) => [...d.long_ids, ...d.short_ids]), ...data.positioning.ids, ...data.themes.flatMap((t) => t.ids)];
-  const items = new Map((await feedItems("all", 80, { ids: [...new Set(ids)] })).map((i) => [i.id, i]));
-  const pick = (list: string[]) => list.map((id) => items.get(id)).filter((i): i is FeedItem => i !== undefined);
+/**
+ * The day's shape at a glance: what sources say against what tracked money does, how the market
+ * moved, and the viewer's holdings. Live for today's brief; for an older one, as it stood then.
+ */
+function Pulse({ data, coins, fear, cap, holdings }: { data: BriefData; coins: PulseCoin[]; fear: { value: number; label: string } | null; cap: number | null; holdings: React.ReactNode }) {
   const s = data.stats;
-  const lean = s.longs + s.shorts > 0 ? Math.round((s.longs / (s.longs + s.shorts)) * 100) : null;
-  const maxAsset = Math.max(1, ...s.assets.map((a) => Math.max(a.longs, a.shorts)));
-  const calls = data.calls.map((c) => ({ ...c, item: items.get(c.id) })).filter((c): c is { id: string; why: string; item: FeedItem } => c.item !== undefined);
-
+  const talkLong = s.longs >= s.shorts;
+  const talkEven = s.longs === s.shorts;
+  const moneyLong = s.traderLongUsd >= s.traderShortUsd;
+  // An even split agrees with nothing.
+  const agree = !talkEven && talkLong === moneyLong;
+  const lean = s.longs + s.shorts > 0 ? Math.round((Math.max(s.longs, s.shorts) / (s.longs + s.shorts)) * 100) : null;
+  const moneyShare = s.traderLongUsd + s.traderShortUsd > 0 ? Math.round((Math.max(s.traderLongUsd, s.traderShortUsd) / (s.traderLongUsd + s.traderShortUsd)) * 100) : null;
   return (
-    <article className="rise px-5 pb-8 pt-5 md:px-7">
-      <p className="label">{dayLabel(date)}</p>
-      <h1 className="mt-2 max-w-[30ch] text-[24px] font-semibold leading-[1.2] tracking-[-0.02em] md:text-[28px]">{data.headline}</h1>
-      <p className="mt-3 max-w-[68ch] text-[14.5px] leading-[1.6] text-fg/85">{data.summary}</p>
-
-      <div className="mt-5 grid grid-cols-2 gap-2.5 xl:grid-cols-4">
-        <Tile label="New calls" value={s.calls}>
-          <p className="text-[11px] text-muted">
-            <span className="num">{s.takes}</span> takes · <span className="num">{s.sources}</span> sources
+    // Beside the headline it is one column; under it (a narrower brief) it spreads into two.
+    <aside className={`stagger grid gap-x-8 gap-y-7 self-start rounded-2xl bg-raised/45 p-4 ${coins.length > 0 || fear ? "@[640px]:grid-cols-2 @[940px]:grid-cols-1" : ""}`} style={{ "--section": 1 } as React.CSSProperties}>
+      <div>
+        {/* Talk against money, said in words: a title with the verdict, then one row for each. */}
+        <p className="flex items-baseline justify-between text-[12px]">
+          <span className="text-muted">Talk vs money</span>
+          <span className={agree ? "text-muted" : "font-medium text-warn"}>{talkEven ? "talk is split" : agree ? "agree" : "disagree"}</span>
+        </p>
+        <div className="mt-3">
+          <p className="flex items-baseline justify-between text-[12.5px]">
+            <span className="text-fg/85">Sources</span>
+            {lean === null ? (
+              <span className="text-faint">no calls</span>
+            ) : talkEven ? (
+              <span className="num text-muted">even</span>
+            ) : (
+              <span className={`num ${talkLong ? "text-up" : "text-down"}`}>
+                {lean}% {talkLong ? "long" : "short"}
+              </span>
+            )}
           </p>
-        </Tile>
-        <Tile label="Calls lean" value={lean === null ? "–" : <span className={lean >= 50 ? "text-up" : "text-down"}>{lean >= 50 ? lean : 100 - lean}% {lean >= 50 ? "long" : "short"}</span>}>
-          <Split left={s.longs} right={s.shorts} leftLabel={`${s.longs} long`} rightLabel={`${s.shorts} short`} />
-        </Tile>
-        <Tile label="Tracked money" value={<span className={s.traderLongUsd >= s.traderShortUsd ? "text-up" : "text-down"}>{s.traderLongUsd >= s.traderShortUsd ? "Net long" : "Net short"}</span>}>
-          <Split left={s.traderLongUsd} right={s.traderShortUsd} leftLabel={compactUsd(s.traderLongUsd)} rightLabel={compactUsd(s.traderShortUsd)} />
-        </Tile>
-        <Tile label="Resolved" value={s.resolved === 0 ? "–" : `${s.hits}/${s.resolved}`}>
-          <p className="text-[11px] text-muted">{s.resolved === 0 ? "none in the period" : <>hits · avg <span className={`num ${tone(s.avgReturn)}`}>{pct(s.avgReturn)}</span></>}</p>
-        </Tile>
+          <Meter left={s.longs} right={s.shorts} />
+          <p className="num mt-1 text-[10.5px] text-faint">
+            {s.longs} long · {s.shorts} short
+          </p>
+        </div>
+        <div className="mt-3">
+          <p className="flex items-baseline justify-between text-[12.5px]">
+            <span className="text-fg/85">Tracked money</span>
+            {moneyShare === null ? (
+              <span className="text-faint">none open</span>
+            ) : (
+              <span className={`num ${moneyLong ? "text-up" : "text-down"}`}>
+                {moneyShare}% {moneyLong ? "long" : "short"}
+              </span>
+            )}
+          </p>
+          <Meter left={s.traderLongUsd} right={s.traderShortUsd} />
+          <p className="num mt-1 text-[10.5px] text-faint">
+            {compactUsd(s.traderLongUsd)} long · {compactUsd(s.traderShortUsd)} short
+          </p>
+        </div>
       </div>
 
-      {calls.length > 0 ? (
-        <>
-          <SectionTitle>Calls worth knowing</SectionTitle>
-          <div className="overflow-hidden rounded-xl border border-line bg-bg/40">
-            {calls.map((c, i) => (
-              <CallCard key={c.id} item={c.item} why={c.why} index={i} />
-            ))}
-          </div>
-        </>
-      ) : null}
-
-      {data.disagreements.length > 0 ? (
-        <>
-          <SectionTitle>Where they disagree</SectionTitle>
-          <div className="grid gap-2.5 md:grid-cols-2">
-            {data.disagreements.map((d) => {
-              const longs = pick(d.long_ids);
-              const shorts = pick(d.short_ids);
-              return (
-                <div key={d.asset} className="rounded-xl border border-line bg-bg/40 p-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[14px] font-semibold">{d.asset}</span>
-                    <span className="num text-[11px]">
-                      <span className="text-up">{longs.length}</span>
-                      <span className="text-faint"> vs </span>
-                      <span className="text-down">{shorts.length}</span>
-                    </span>
-                  </div>
-                  <div className="mt-2 flex h-1 gap-px overflow-hidden rounded-full">
-                    <span className="bg-up" style={{ flexGrow: longs.length || 0.001 }} />
-                    <span className="bg-down" style={{ flexGrow: shorts.length || 0.001 }} />
-                  </div>
-                  {/* Each side on its own line, so names never collide in a narrow card. */}
-                  {longs.length > 0 ? (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      <span className="w-9 text-[10.5px] font-medium text-up">Long</span>
-                      {longs.map((i) => <Chip key={i.id} item={i} />)}
-                    </div>
-                  ) : null}
-                  {shorts.length > 0 ? (
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <span className="w-9 text-[10.5px] font-medium text-down">Short</span>
-                      {shorts.map((i) => <Chip key={i.id} item={i} />)}
-                    </div>
-                  ) : null}
-                  <p className="mt-2.5 text-[12.5px] leading-[1.5] text-muted">{d.note}</p>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      ) : null}
-
-      <div className="grid gap-x-7 lg:grid-cols-2">
-        <div>
-          <SectionTitle>Where traders are positioned</SectionTitle>
-          <p className="max-w-[60ch] text-[13.5px] leading-[1.55] text-fg/85">{data.positioning.note}</p>
-          <div className="mt-2.5 flex flex-wrap gap-1.5">{pick(data.positioning.ids).map((i) => <Chip key={i.id} item={i} />)}</div>
-        </div>
-        {s.assets.length > 0 ? (
-          <div>
-            <SectionTitle>Most active</SectionTitle>
-            <ul className="flex flex-col gap-1.5">
-              {s.assets.slice(0, 6).map((a) => (
-                <li key={a.symbol} className="flex h-5 items-center gap-2">
-                  <span className="flex flex-1 items-center justify-end gap-1.5">
-                    <span className="num text-[10.5px] text-up">{a.longs || ""}</span>
-                    <span className="h-1.5 rounded-l-full bg-up" style={{ width: `${(a.longs / maxAsset) * 100}%` }} />
-                  </span>
-                  <span className="w-[58px] shrink-0 truncate text-center text-[12px] font-medium">{a.symbol}</span>
-                  <span className="flex flex-1 items-center gap-1.5">
-                    <span className="h-1.5 rounded-r-full bg-down" style={{ width: `${(a.shorts / maxAsset) * 100}%` }} />
-                    <span className="num text-[10.5px] text-down">{a.shorts || ""}</span>
-                  </span>
-                </li>
+      {coins.length > 0 || fear ? (
+      <div>
+        {coins.length > 0 || cap !== null ? (
+          <p className="text-[12px] text-muted">Market · 24h</p>
+        ) : null}
+        <ul className="mt-2 flex flex-col gap-1.5 empty:hidden">
+          {coins.map((c) => (
+            <li key={c.id}>
+              <a href={`/coin/${c.id}`} className="row -mx-1.5 grid grid-cols-[42px_minmax(0,1fr)_auto_50px] items-center gap-2.5 rounded-md px-1.5 py-1 text-[12.5px]">
+                <span className="font-medium">{c.symbol}</span>
+                {c.spark.length > 1 ? <FluidLine data={c.spark} className="h-4" /> : <span />}
+                <span className="num text-right text-fg/85">{c.price === null ? "" : price(c.price)}</span>
+                <span className={`num text-right ${tone(c.change24h)}`}>{pct(c.change24h)}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        {fear ? (
+          <div className="mt-3">
+            {/* The bar says it is fear and greed; the reading alone is enough. */}
+            <p className="text-[12px]">
+              <span className="capitalize text-muted">{fear.label}</span>{" "}
+              <span className={`num ${fear.value < 40 ? "text-down" : fear.value > 60 ? "text-up" : ""}`}>{fear.value}</span>
+            </p>
+            {/* Where today sits between fear and greed, over faint zones: extreme fear, fear, neutral, greed, extreme greed. */}
+            <span className="relative mt-2 flex h-1 gap-px">
+              {[
+                [25, "bg-down/45"],
+                [20, "bg-down/20"],
+                [10, "bg-hover"],
+                [20, "bg-up/20"],
+                [25, "bg-up/45"],
+              ].map(([w, c], i) => (
+                <span key={i} className={`h-full first:rounded-l-full last:rounded-r-full ${c}`} style={{ flexGrow: w as number }} />
               ))}
-            </ul>
+              <span className="fear-dot absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface" style={{ left: `${fear.value}%`, background: fear.value < 40 ? "var(--down)" : fear.value > 60 ? "var(--up)" : "var(--warn)" }} />
+            </span>
           </div>
         ) : null}
       </div>
-
-      {data.themes.length > 0 ? (
-        <>
-          <SectionTitle>Themes</SectionTitle>
-          <div className="grid gap-2.5 md:grid-cols-2">
-            {data.themes.map((t) => (
-              <div key={t.title} className="rounded-xl border border-line bg-bg/40 p-3.5">
-                <p className="text-[13.5px] font-medium">{t.title}</p>
-                <p className="mt-1.5 text-[12.5px] leading-[1.55] text-muted">{t.text}</p>
-                <div className="mt-2.5 flex flex-wrap gap-1.5">{pick(t.ids).map((i) => <Chip key={i.id} item={i} />)}</div>
-              </div>
-            ))}
-          </div>
-        </>
       ) : null}
 
-      {data.scorecard ? (
-        <>
-          <SectionTitle>Scorecard</SectionTitle>
-          <p className="max-w-[68ch] text-[13.5px] leading-[1.55] text-fg/85">{data.scorecard}</p>
-        </>
+      <div className="empty:hidden @[640px]:col-span-2 @[940px]:col-span-1">{holdings}</div>
+    </aside>
+  );
+}
+
+interface Discussed {
+  id: string;
+  symbol: string;
+  image: string | null;
+  mentions: number;
+  people: number;
+  longs: number;
+  shorts: number;
+}
+
+/**
+ * The coins sources talked about most that day, as a ranked list: one bar per coin whose length is
+ * how often it came up, split by which way people leaned (long, short, no side), with the counts
+ * beside it. Two columns read top to bottom when there is room.
+ */
+function DiscussedStrip({ coins }: { coins: Discussed[] }) {
+  const max = Math.max(1, ...coins.map((c) => c.mentions));
+  const rows = Math.ceil(coins.length / 2);
+  return (
+    <section className="mt-9" style={{ "--section": 2 } as React.CSSProperties}>
+      <h2 className="mb-2 text-[13px] font-medium text-muted">Most discussed</h2>
+      <ol className="grid gap-x-10 @[760px]:grid-flow-col" style={{ gridTemplateRows: `repeat(${rows}, auto)` }}>
+        {coins.map((c, i) => {
+          const neutral = Math.max(0, c.mentions - c.longs - c.shorts);
+          return (
+            <li key={c.id} className={`stagger `} style={{ "--i": i } as React.CSSProperties}>
+              <Link
+                href={`/asset/${c.id}`}
+                title={`${c.mentions} mention${c.mentions === 1 ? "" : "s"} by ${c.people} ${c.people === 1 ? "person" : "people"}: ${c.longs} long, ${c.shorts} short`}
+                className="row -mx-2 grid grid-cols-[14px_20px_52px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-lg px-2 py-[7px]"
+              >
+                <span className="num text-[11px] text-faint">{i + 1}</span>
+                <AssetIcon src={c.image} symbol={c.symbol} size={18} />
+                <span className="truncate text-[12.5px] font-medium">{c.symbol}</span>
+                <span className="flex h-1.5 min-w-0 items-center">
+                  <span className="grow-x flex h-full origin-left gap-px overflow-hidden rounded-full" style={{ width: `${Math.max(6, (c.mentions / max) * 100)}%` }}>
+                    {c.longs > 0 ? <span className="bg-up" style={{ flexGrow: c.longs }} /> : null}
+                    {c.shorts > 0 ? <span className="bg-down" style={{ flexGrow: c.shorts }} /> : null}
+                    {neutral > 0 ? <span className="bg-faint/50" style={{ flexGrow: neutral }} /> : null}
+                  </span>
+                </span>
+                <span className="num w-6 text-right text-[12px] text-fg/85">{c.mentions}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function Column({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="min-w-0">
+      <h3 className="mb-2.5 text-[12.5px] font-medium text-muted">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+async function Report({ data, date, live, holdings }: { data: BriefData; date: string; live: boolean; holdings: React.ReactNode }) {
+  const stories = storiesOf(data);
+  const moves = data.stats.moves ?? null;
+  const ids = [...data.calls.map((c) => c.id), ...stories.flatMap((t) => [...t.long_ids, ...t.short_ids, ...t.key_ids]), ...data.positioning.ids, ...(moves ?? []).map((m) => m.id)];
+  const items = new Map((await feedItems("all", 120, { ids: [...new Set(ids)] })).map((i) => [i.id, i]));
+  const pick = (list: string[]) => list.map((id) => items.get(id)).filter((i): i is FeedItem => i !== undefined);
+
+  // Each story's coin: from the calls behind it, so the price line is the coin they are about.
+  const storyAsset = (t: (typeof stories)[number]) => {
+    if (!t.asset) return null;
+    const sym = t.asset.toUpperCase();
+    return pick([...t.key_ids, ...t.long_ids, ...t.short_ids]).find((i) => i.symbol?.toUpperCase() === sym || i.ticker?.toUpperCase() === sym) ?? null;
+  };
+  const assetIds = [...new Set(stories.map(storyAsset).map((i) => i?.assetId).filter((id): id is string => !!id))];
+  const coinOf = new Map(
+    assetIds.length ? (await query<{ id: string; coingecko_id: string | null }>(`select id, coingecko_id from assets where id = any($1::uuid[])`, [assetIds])).map((r) => [r.id, r.coingecko_id]) : [],
+  );
+  const storyCoins = stories.map((t) => {
+    const i = storyAsset(t);
+    return i?.assetId ? (coinOf.get(i.assetId) ?? null) : null;
+  });
+
+  // Live prices for today's brief; an older brief shows the market as it was written.
+  const snapshot = data.stats.market ?? null;
+  const wanted = [...new Set([...MAJORS, ...storyCoins.filter((c): c is string => !!c)])];
+  const [liveMarkets, liveFear, liveGlobal] = live
+    ? await Promise.all([markets(wanted).catch(() => []), fearGreedIndex().catch(() => null), globalMarket().catch(() => null)])
+    : [[], null, null];
+  const byCoin = new Map(liveMarkets.map((m) => [m.id, m]));
+  const day = (id: string | null) => {
+    if (!id) return { change: null as number | null, spark: null as number[] | null, price: null as number | null };
+    const m = byCoin.get(id);
+    if (m) return { change: m.price_change_percentage_24h, spark: (m.sparkline_in_7d?.price ?? []).slice(-25), price: m.current_price };
+    const snap = snapshot?.coins.find((c) => c.id === id);
+    return { change: snap?.change24h ?? null, spark: null, price: snap?.price ?? null };
+  };
+  // Only coins with something to show: an old brief written before market snapshots has none.
+  const pulseCoins: PulseCoin[] = wanted
+    .map((id) => {
+      const d = day(id);
+      const symbol = byCoin.get(id)?.symbol.toUpperCase() ?? snapshot?.coins.find((c) => c.id === id)?.symbol ?? id.toUpperCase();
+      return { id, symbol, price: d.price, change24h: d.change, spark: d.spark ?? [] };
+    })
+    .filter((c) => c.change24h !== null)
+    .slice(0, 5);
+
+  const views: StoryView[] = stories.map((t, n) => {
+    const asset = storyAsset(t);
+    const d = day(storyCoins[n] ?? null);
+    const keys = pick(t.key_ids.length ? t.key_ids : [...t.long_ids, ...t.short_ids].slice(0, 2));
+    return {
+      key: `${n}-${t.title}`,
+      title: t.title,
+      kind: t.kind,
+      note: t.note,
+      card: t.card ?? firstSentence(t.note),
+      asset: t.asset ? { symbol: asset?.symbol ?? t.asset, image: asset?.assetImage ?? null, coin: storyCoins[n] ?? null } : null,
+      change24h: d.change,
+      spark: d.spark,
+      longs: pick(t.long_ids),
+      shorts: pick(t.short_ids),
+      keys,
+    };
+  });
+
+  // The coins people talked about most in the brief's window, takes included.
+  const until = new Date(data.generatedAt);
+  const from = new Date(until.getTime() - (data.hours ?? 24) * 3_600_000);
+  const discussed = await query<Discussed>(
+    `select a.id, a.symbol, a.image_url as image, count(*)::int as mentions,
+            count(distinct coalesce(s.speaker_source_id, s.source_id))::int as people,
+            count(*) filter (where s.direction = 'long')::int as longs, count(*) filter (where s.direction = 'short')::int as shorts
+       from signals s join assets a on a.id = s.asset_id join sources src on src.id = s.source_id
+      where s.origin = 'extracted' and s.status = 'active' and not src.muted and s.called_at > $1 and s.called_at <= $2
+      group by a.id order by count(*) desc, count(distinct coalesce(s.speaker_source_id, s.source_id)) desc limit 10`,
+    [from.toISOString(), until.toISOString()],
+  ).catch(() => [] as Discussed[]);
+
+  const inStories = new Set(stories.flatMap((t) => [...t.key_ids, ...t.long_ids, ...t.short_ids]));
+  const otherCalls = data.calls.filter((c) => !inStories.has(c.id)).map((c) => ({ why: c.why, item: items.get(c.id) })).filter((c): c is { why: string; item: FeedItem } => c.item !== undefined);
+  const moneyRows = moves
+    ? moves.map((m) => ({ item: items.get(m.id), change: m.change })).filter((r): r is { item: FeedItem; change: string } => r.item !== undefined)
+    : pick(data.positioning.ids).map((item) => ({ item, change: "held" }));
+  // "Coming up" keeps only dated catalysts: undated watch items mostly repeat the rest of the brief.
+  const upcoming = data.watch.filter((w): w is { text: string; when: string } => typeof w !== "string" && !!w.when);
+  const bullets = data.bullets ?? [];
+  const news = data.news ?? [];
+
+  return (
+    <article key={date} className="day-enter px-5 pb-12 pt-6 @[640px]:px-7">
+      {/* The front page: the story on the left, the day's shape on the right. */}
+      <div className="grid gap-x-10 gap-y-6 @[940px]:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0">
+          <h1 className="max-w-[24ch] text-balance text-[26px] font-semibold leading-[1.15] tracking-[-0.025em] @[640px]:text-[32px]">{data.headline}</h1>
+          {bullets.length > 0 ? (
+            <ol className="mt-5 flex flex-col gap-3">
+              {bullets.map((b, i) => (
+                <li key={b} className="stagger flex gap-3.5 text-[15.5px] leading-[1.5] text-fg/90" style={{ "--i": i + 1 } as React.CSSProperties}>
+                  <span className="num mt-[3px] grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent-soft text-[11px] text-accent">{i + 1}</span>
+                  {b}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="mt-4 max-w-[68ch] text-pretty text-[15px] leading-[1.65] text-fg/85">{data.summary}</p>
+          )}
+          {data.since_yesterday ? (
+            <p className="stagger mt-6 max-w-[72ch] text-pretty text-[14px] leading-[1.6] text-fg/80" style={{ "--i": 4 } as React.CSSProperties}>
+              <span className="font-medium text-muted">Since yesterday </span>
+              {data.since_yesterday}
+            </p>
+          ) : null}
+          {data.market ? (
+            <div className="stagger mt-4 max-w-[72ch]" style={{ "--i": 5 } as React.CSSProperties}>
+              <p className="text-pretty text-[14px] leading-[1.6] text-fg/80">{data.market}</p>
+            </div>
+          ) : null}
+        </div>
+        <Pulse data={data} coins={pulseCoins} fear={live ? (liveFear ? { value: liveFear.value, label: liveFear.label } : null) : (snapshot?.fearGreed ?? null)} cap={live ? (liveGlobal?.marketCapChange24h ?? null) : (snapshot?.marketCapChange24h ?? null)} holdings={holdings} />
+      </div>
+
+      {discussed.length > 0 ? <DiscussedStrip coins={discussed} /> : null}
+
+      {views.length > 0 ? (
+        <section className="mt-9" style={{ "--section": 3 } as React.CSSProperties}>
+          <h2 className="mb-3 text-[13px] font-medium text-muted">Stories of the day</h2>
+          <StoryBoard stories={views} />
+          <MoreCalls calls={otherCalls} />
+        </section>
       ) : null}
 
-      {data.watch.length > 0 ? (
-        <>
-          <SectionTitle>Watch</SectionTitle>
-          <ul className="flex flex-wrap gap-1.5">
-            {data.watch.map((w) => (
-              <li key={w} className="rounded-full border border-line px-2.5 py-1 text-[12px] text-fg/85">{w}</li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+      {/* Two columns: the news on the left; what money did and what is coming on the right. */}
+      <div className="mt-10 grid gap-x-12 gap-y-8 @[760px]:grid-cols-2" style={{ "--section": 4 } as React.CSSProperties}>
+        {news.length > 0 ? (
+          <Column title="News">
+            <ul className="flex flex-col">
+              {news.map((n, i) => (
+                <li key={n.url} className="stagger border-t border-line first:border-t-0" style={{ "--i": i } as React.CSSProperties}>
+                  <a href={n.url} target="_blank" rel="noopener noreferrer" className="group/news block py-3 first:pt-0">
+                    <p className="text-[11.5px] text-faint">{n.source}</p>
+                    <p className="mt-0.5 text-[13.5px] font-medium leading-[1.4] decoration-line-strong underline-offset-[3px] group-hover/news:underline">{n.title}</p>
+                    <p className="mt-1 text-[12.5px] leading-[1.5] text-muted">{n.why}</p>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Column>
+        ) : null}
+        <div className="flex min-w-0 flex-col gap-9">
+          {moneyRows.length > 0 || data.positioning.note ? (
+            <Column title="Who moved money">
+              {data.positioning.note ? <p className="mb-2.5 text-pretty text-[12.5px] leading-[1.55] text-muted">{data.positioning.note}</p> : null}
+              <Moves rows={moneyRows} />
+            </Column>
+          ) : null}
+          {upcoming.length > 0 ? (
+            <Column title="Coming up">
+              <ol className="relative ml-1 border-l border-line">
+                {upcoming.map((w, i) => (
+                  <li key={w.text} className="stagger relative pb-3 pl-4 last:pb-0" style={{ "--i": i } as React.CSSProperties}>
+                    <span className="absolute -left-[4.5px] top-[6px] h-2 w-2 rounded-full border border-line-strong bg-surface" />
+                    <p className="num text-[11.5px] text-muted">{w.when}</p>
+                    <p className="text-[12.5px] leading-[1.45] text-fg/85">{w.text}</p>
+                  </li>
+                ))}
+              </ol>
+            </Column>
+          ) : null}
+        </div>
+      </div>
 
-      <p className="mt-8 border-t border-line pt-3 text-[11px] leading-relaxed text-faint">Written by an AI model from what your sources said and did; the numbers are computed from your feed and prices are live. Not financial advice.</p>
+      <p className="mt-10 text-[11px] leading-relaxed text-faint">Written by an AI model from what your sources said and did; the numbers are computed from your feed and market data. Not financial advice.</p>
     </article>
   );
 }
 
-/** Today's brief as a report, with earlier ones underneath to open in place. */
-export async function Briefs() {
-  const briefs = await latestBriefs(14);
+/**
+ * One day's brief as a front page, with Today and a calendar to move between days. Today's also
+ * carries the viewer's own holdings, which are written separately for each person.
+ */
+export async function Briefs({ briefs, day, holdings }: { briefs: Brief[]; day: string | null; holdings: { initial: HoldingsBrief | null; hasWallet: boolean; canSave: boolean } }) {
   if (briefs.length === 0) {
     return (
       <section className="panel h-full">
-        <Empty title="No brief yet">The worker writes one each day from the last 24 hours of your feed.</Empty>
+        <Empty title="No brief yet">One is written each day from the last 24 hours of your feed, the first time the app refreshes after noon UTC.</Empty>
       </section>
     );
   }
-  const [today, ...earlier] = briefs;
+  const current = briefs.find((b) => b.brief_date === day) ?? briefs[0]!;
+  const latest = current === briefs[0];
+  const today = new Date().toISOString().slice(0, 10);
   return (
-    <section className="panel scroll-thin h-full">
-      {today!.data ? (
-        <Report data={today!.data} date={today!.brief_date} />
-      ) : (
-        <article className="rise max-w-[70ch] px-5 py-5">
-          <p className="label mb-3">{dayLabel(today!.brief_date)}</p>
-          <Markdown text={today!.content} />
-        </article>
-      )}
-      {earlier.map((b) => (
-        <details key={b.brief_date} className="group border-t border-line">
-          <summary className="tap flex h-10 cursor-pointer list-none items-center justify-between px-5 text-[12.5px] text-muted hover:bg-hover/60 group-open:text-fg">
-            <span>{dayLabel(b.brief_date)}</span>
-            <span className="max-w-[60%] truncate text-faint">{b.data?.headline ?? ""}</span>
-          </summary>
-          <div className="max-w-[70ch] px-5 pb-5">
-            <Markdown text={b.content} />
-          </div>
-        </details>
-      ))}
+    <section className="panel scroll-thin @container h-full">
+      <header className="sticky top-0 z-20 flex h-11 items-center justify-between gap-3 border-b border-line bg-surface/85 pl-5 pr-2 backdrop-blur-md @[640px]:pl-7">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h2 className="text-[12.5px] font-medium">Brief</h2>
+          {/* Today's brief needs only its time; an older one says which day it was. */}
+          <span key={current.brief_date} className="settle truncate text-[12px] text-faint">
+            {current.brief_date === today ? (current.data?.generatedAt ? `Written ${timeLabel(current.data.generatedAt)}` : "") : dayLabel(current.brief_date)}
+          </span>
+        </div>
+        <DayNav days={briefs.map((b) => b.brief_date)} current={current.brief_date} />
+      </header>
+      {/* The newest brief is not today's: say when the next one comes, instead of passing it off as current. */}
+      {latest && current.brief_date < today ? (
+        <p className="border-b border-line bg-raised/40 px-5 py-2 text-[12px] text-muted @[640px]:px-7">This is the latest brief. Today&apos;s is written on the first refresh after 12:00 UTC.</p>
+      ) : null}
+      <div className="day-stage">
+        {current.data ? (
+          <Report data={current.data} date={current.brief_date} live={latest} holdings={latest ? <Holdings {...holdings} /> : null} />
+        ) : (
+          <article key={current.brief_date} className="day-enter max-w-[70ch] px-5 py-5 @[640px]:px-7">
+            <Markdown text={current.content} />
+          </article>
+        )}
+      </div>
     </section>
   );
 }

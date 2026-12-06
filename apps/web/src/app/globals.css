@@ -23,6 +23,11 @@
   --warn: #f0b545;
   /* The curve iOS uses for sheets and springs: fast out, long gentle settle. */
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Three speeds for every entrance and change, so motion across the app feels like one system:
+     fast for small controls and swaps, base for things arriving, slow for lines and bars filling. */
+  --dur-fast: 0.22s;
+  --dur-base: 0.38s;
+  --dur-slow: 0.8s;
   --radius: 16px;
   --nav: 216px;
   /* Chart series, in fixed order (validated for colour-blind separation on the dark surface). */
@@ -151,7 +156,7 @@ body {
 }
 
 .rise {
-  animation: rise 0.42s var(--ease) both;
+  animation: rise var(--dur-base) var(--ease) both;
 }
 @keyframes rise {
   from {
@@ -164,10 +169,11 @@ body {
   }
 }
 
-/* Staggered entrance for list rows: set --i on each row. */
+/* Staggered entrance for list rows: set --i on each row. A page can also set --section on its blocks,
+   so they arrive top to bottom instead of all at once. */
 .stagger {
-  animation: rise 0.4s var(--ease) both;
-  animation-delay: calc(min(var(--i, 0), 12) * 22ms);
+  animation: rise var(--dur-base) var(--ease) both;
+  animation-delay: calc(var(--section, 0) * 90ms + min(var(--i, 0), 12) * 26ms);
 }
 
 .skeleton {
@@ -372,7 +378,7 @@ html[data-nav="collapsed"] .sidebar .nav-group {
 
 /* Content replaces its skeleton with a soft settle instead of a jump. */
 .settle {
-  animation: settle 0.34s var(--ease) both;
+  animation: settle var(--dur-base) var(--ease) both;
 }
 
 /* A feed row that arrived while you were looking: slides in, holds an accent edge, then fades to normal. */
@@ -634,7 +640,7 @@ html[data-nav="collapsed"] .sidebar .nav-group {
 }
 /* A step inside a sheet replacing the one before: a short cross-fade with a small lift. */
 .step-in {
-  animation: step-in 0.36s var(--ease) both;
+  animation: step-in var(--dur-base) var(--ease) both;
 }
 @keyframes step-in {
   from { opacity: 0; transform: translateY(6px); }
@@ -674,4 +680,245 @@ html[data-nav="collapsed"] .sidebar .nav-group {
 }
 .field-frame input:focus-visible {
   outline: none;
+}
+
+/* ── Research ──────────────────────────────────────────────────────────────── */
+
+/* Menus and small controls appear with a quick scale from their anchor and settle. */
+.pop {
+  animation: pop var(--dur-fast) var(--ease) both;
+  transform-origin: top right;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+/* A message joins the conversation: a short rise with a touch of blur clearing. */
+.msg-in {
+  animation: msg-in var(--dur-base) var(--ease) both;
+}
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(2px);
+  }
+}
+
+/* What the agent is doing right now: a light passes across the words. */
+.shimmer-text {
+  background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 40%, var(--fg) 50%, var(--muted) 60%, var(--muted) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer-text 1.8s linear infinite;
+}
+@keyframes shimmer-text {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+
+/* While an answer streams, a soft caret follows the last word. */
+.streaming > div:last-child > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: caret 1s steps(2, start) infinite;
+}
+@keyframes caret {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* Split bars and ranking bars grow in from nothing. */
+.grow-in {
+  animation: grow-in var(--dur-slow) var(--ease) both;
+}
+@keyframes grow-in {
+  from {
+    flex-grow: 0.001;
+  }
+}
+.grow-x {
+  animation: grow-x var(--dur-slow) var(--ease) both;
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* A call's "Ask" button shows on hover or focus with a pointer, and always on touch screens. */
+@media (hover: hover) {
+  .ask-reveal {
+    opacity: 0;
+    transform: translateX(4px);
+    transition:
+      opacity 0.2s var(--ease),
+      transform 0.2s var(--ease);
+  }
+  /* Its own hover marker, not Tailwind's "group": the feed's chart pins open on group hover. */
+  .ask-row:hover .ask-reveal,
+  .ask-reveal:focus-visible {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ask-chip svg {
+  transition: transform 0.25s var(--ease);
+}
+.ask-chip:hover svg {
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer-text {
+    animation: none;
+    color: var(--muted);
+    background: none;
+  }
+  .streaming > div:last-child > :last-child::after {
+    animation: none;
+  }
+}
+
+/* Changing days: the brief slides in from the side the day lies on, and dims while it loads. */
+.day-enter {
+  animation: settle var(--dur-base) var(--ease) both;
+}
+html[data-day-dir="next"] .day-enter {
+  animation: day-from-right var(--dur-base) var(--ease) both;
+}
+html[data-day-dir="prev"] .day-enter {
+  animation: day-from-left var(--dur-base) var(--ease) both;
+}
+@keyframes day-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes day-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+.day-stage {
+  transition:
+    opacity 0.2s var(--ease),
+    filter 0.2s var(--ease);
+}
+html[data-day-pending] .day-stage {
+  opacity: 0.4;
+  filter: blur(1.5px);
+  pointer-events: none;
+}
+
+/* Research layout: the chat panel's width is the one animated value. Content leaving fades out fast;
+   content arriving waits for the panel to open, then fades in, so nothing is seen squeezing. */
+.layout-animate .chat-panel {
+  transition: width 0.5s var(--ease);
+}
+.layout-animate .fold-content[data-folded="true"],
+.layout-animate .rail-fade[data-shown="false"] {
+  transition: opacity 0.14s var(--ease);
+}
+.layout-animate .fold-content[data-folded="false"],
+.layout-animate .rail-fade[data-shown="true"] {
+  transition: opacity 0.3s var(--ease) 0.22s;
+}
+
+/* Brief front page. Opening another story swaps the panel's content with a short cross-fade and rise,
+   so the panel itself never jumps. */
+.story-swap {
+  animation: story-swap var(--dur-base) var(--ease) both;
+}
+@keyframes story-swap {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* Story cards press down a touch, like the rest of the app's controls. */
+.story-card:active {
+  transform: scale(0.985);
+}
+/* On phones the stories are a swipeable row: no scrollbar, just the cards. */
+.story-row {
+  scrollbar-width: none;
+}
+.story-row::-webkit-scrollbar {
+  display: none;
+}
+/* The calendar's month slides the way it was moved. */
+.month-next {
+  animation: month-next var(--dur-fast) var(--ease) both;
+}
+.month-prev {
+  animation: month-prev var(--dur-fast) var(--ease) both;
+}
+@keyframes month-next {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+@keyframes month-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+/* Fear and greed: the marker travels from the fear end to today's reading. */
+.fear-dot {
+  animation: fear-in var(--dur-slow) var(--ease) 0.15s both;
+}
+@keyframes fear-in {
+  from {
+    left: 0%;
+    opacity: 0;
+  }
+}
+/* A price line revealed left to right. */
+.reveal-x {
+  animation: reveal-x var(--dur-slow) var(--ease) 0.1s both;
+}
+@keyframes reveal-x {
+  from {
+    clip-path: inset(-20% 100% -20% 0);
+  }
+  to {
+    clip-path: inset(-20% 0 -20% 0);
+  }
+}
+/* A story's key calls rise in one after another once its panel has opened. */
+.call-rise {
+  animation: call-rise var(--dur-base) var(--ease) both;
+}
+@keyframes call-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Changing days: the new day slides in as one piece. Its rows, bars and lines are already in place
+   instead of replaying their own entrances, which made the switch feel busy. */
+html[data-day-dir] .day-enter :is(.stagger, .settle, .rise, .grow-in, .grow-x, .reveal-x, .fear-dot, .call-rise) {
+  animation: none;
 }

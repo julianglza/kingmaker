@@ -99,7 +99,7 @@ export function Conviction({ level }: { level: number }) {
  * the stated levels, and where to go next. Loaded only when a row is opened. The post itself is
  * one click away on X and is not repeated here.
  */
-function Opened({ item, now, nested = false, bare = false }: { item: FeedItem; now: number; nested?: boolean; bare?: boolean }) {
+export function Opened({ item, now, nested = false, bare = false }: { item: FeedItem; now: number; nested?: boolean; bare?: boolean }) {
   const { data: detail } = useModule<SignalDetail | null>("signal", { id: item.id }, 300);
   // The post and our read come with the row, so they are on screen the moment the call opens.
   const post = item.post ?? detail?.post ?? null;
@@ -472,7 +472,7 @@ export function FeedGroup({ items, now, index = 0, openId = null, fresh = false 
  * One call or take; a Hyperliquid position is a call. Collapsed it is a single scannable line; a click opens the
  * whole thing in place.
  */
-export function FeedRow({ item, now, index = 0, forceOpen = false, nested = false, bare = false, fresh = false }: { item: FeedItem; now: number; index?: number; forceOpen?: boolean; nested?: boolean; bare?: boolean; fresh?: boolean }) {
+export function FeedRow({ item, now, index = 0, forceOpen = false, nested = false, bare = false, fresh = false, fixed = false }: { item: FeedItem; now: number; index?: number; forceOpen?: boolean; nested?: boolean; bare?: boolean; fresh?: boolean; /** Always open with no way to fold it, as in a modal: no chevron, no hover, room for the modal's close button. */ fixed?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(forceOpen);
   // The detail is only built the first time the row is opened.
@@ -497,13 +497,14 @@ export function FeedRow({ item, now, index = 0, forceOpen = false, nested = fals
   }, [forceOpen]);
 
   function toggle() {
+    if (fixed) return;
     setBuilt(true);
     setOpen((o) => !o);
   }
 
   return (
     <article ref={ref} className={`${fresh ? "arrive" : "stagger"} scroll-mt-12 border-b border-line transition-colors duration-300 last:border-b-0 ${open ? (nested ? "bg-raised/60" : "bg-raised/45") : ""}`} style={{ "--i": index } as React.CSSProperties}>
-      <button onClick={toggle} aria-expanded={open} className={`group/row tap press-row flex w-full gap-2.5 text-left ${nested ? "items-center py-2.5 pl-4 pr-4 @[520px]:pl-[70px]" : "items-start px-4 py-3"} ${open ? "" : "hover:bg-hover/60"}`}>
+      <button onClick={toggle} aria-expanded={open} className={`group/row flex w-full gap-2.5 text-left ${fixed ? "cursor-default items-start px-4 pb-3 pr-14 pt-5" : `tap press-row ${nested ? "items-center py-2.5 pl-4 pr-4 @[520px]:pl-[70px]" : "items-start px-4 py-3"} ${open ? "" : "hover:bg-hover/60"}`}`}>
         {/* Two 20px lines, name and ticker, 4px apart beside a 44px picture: X's proportions. */}
         {nested ? null : <Avatar src={item.avatar} name={item.who} size={44} />}
         <div className="min-w-0 flex-1">
@@ -575,7 +576,7 @@ export function FeedRow({ item, now, index = 0, forceOpen = false, nested = fals
             {item.kind === "call" && hasTrack ? <SinceCallChart data={item.track} entry={base!} direction={scored ? (item.direction as "long" | "short") : "neutral"} width={80} height={28} /> : null}
           </span>
           <Figure value={figure} className={figureTone(figure, item)} hidden={open && !nested} />
-          <Chevron open={open} />
+          {fixed ? null : <Chevron open={open} />}
         </div>
       </button>
       <div className="expand" data-open={open}>
