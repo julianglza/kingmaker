@@ -1,8 +1,11 @@
 import { evaluateAlerts } from './alerts';
+import { syncSourcePictures } from './avatars';
 import { briefIfDue } from './brief';
 import { extractPending } from './extract/extract';
 import { readPosts } from './extract/read';
+import { ingestEmail } from './ingest/email';
 import { ingestHyperdash } from './ingest/hyperdash';
+import { ingestPodcast } from './ingest/podcast';
 import { ingestRss, ingestYoutube } from './ingest/rss';
 import { processTranscripts } from './ingest/transcripts';
 import { ingestXList } from './ingest/x-list';
@@ -67,6 +70,8 @@ export async function runFeed(ctx: Ctx, feed: Feed): Promise<RunSummary> {
     if (feed.kind === 'x_list') result = await ingestXList(ctx, feed, runId);
     else if (feed.kind === 'rss') result = await ingestRss(ctx, feed);
     else if (feed.kind === 'hyperdash') result = await ingestHyperdash(ctx, feed, runId);
+    else if (feed.kind === 'podcast') result = await ingestPodcast(ctx, feed);
+    else if (feed.kind === 'email') result = await ingestEmail(ctx, feed);
     else result = await ingestYoutube(ctx, feed);
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
@@ -164,6 +169,8 @@ export async function tick(ctx: Ctx): Promise<{ runs: RunSummary[] }> {
     runs.push(await runFeed(ctx, feed));
   }
   const transcripts = await processTranscripts(ctx);
+  // New shows and newsletters get their picture on the next pass.
+  await syncSourcePictures(ctx, { limit: 5 });
   if (transcripts.ready + transcripts.skipped + transcripts.retrying + transcripts.unavailable > 0) {
     ctx.log('transcripts', transcripts);
   }

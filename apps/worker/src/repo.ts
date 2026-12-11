@@ -44,8 +44,11 @@ export async function upsertSource(
   const { rows } = await q.query<{ id: string }>(
     `${insert}
      on conflict (kind, external_id) do update
-       set name = excluded.name, handle = excluded.handle, url = excluded.url,
-           avatar_url = excluded.avatar_url, bio = excluded.bio, meta = excluded.meta, updated_at = now()
+       -- A feed that does not carry a picture, address or bio (a YouTube or newsletter feed) leaves
+       -- the one found for the source earlier in place.
+       set name = excluded.name, handle = excluded.handle, url = coalesce(excluded.url, sources.url),
+           avatar_url = coalesce(excluded.avatar_url, sources.avatar_url), bio = coalesce(excluded.bio, sources.bio),
+           meta = excluded.meta, updated_at = now()
      returning id`,
     params,
   );
@@ -60,7 +63,7 @@ export async function linkFeedSource(q: Queryable, feedId: string, sourceId: str
 }
 
 export interface ItemInput {
-  platform: 'x' | 'rss' | 'youtube' | 'hyperliquid';
+  platform: 'x' | 'rss' | 'youtube' | 'hyperliquid' | 'podcast' | 'email';
   externalId: string;
   feedId: string;
   sourceId: string;

@@ -7,6 +7,8 @@
     "@anthropic-ai/sdk": "^1.16.0",
     "@app/core": "*",
     "html-to-text": "^10.0.1",
+    "imapflow": "^2.12.2",
+    "postal-mime": "^4.2.1",
     "rss-parser": "^3.13.0",
     "youtubei.js": "^18.3.0",
     "zod": "^4.6.7"

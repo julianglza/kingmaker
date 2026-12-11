@@ -3,14 +3,15 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { charge, createDb, getBudgetStatus, migrate, setBudget, type Db, type Provider } from '@app/core';
 import { evaluateAlerts } from './alerts';
+import { syncSourcePictures } from './avatars';
 import { generateBrief } from './brief';
 import { extractPending } from './extract/extract';
 import { readPosts } from './extract/read';
 import { createAnthropicExtractor } from './extract/llm';
-import { resolveYoutubeChannelId } from './ingest/rss';
+import { resolveYoutubeChannelId, youtubeRef, type YoutubeUploads } from './ingest/rss';
 import { createYoutubeTranscriber, processTranscripts } from './ingest/transcripts';
-import { backfillXList } from './ingest/x-list';
-import { refresh } from './refresh';
+import { backfillXList, backfillXWindow } from './ingest/x-list';
+import { refresh, serveLoop } from './refresh';
 import { getFeed, listEnabledFeeds, runFeed, runLoop } from './runner';
 import { markSignals } from './signals/mark';
 import { priceSignals } from './signals/price';
@@ -18,7 +19,10 @@ import type { Ctx, FeedKind } from './types';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 const MIGRATIONS = path.join(ROOT, 'supabase/migrations');
-const DEFAULT_INTERVAL: Record<FeedKind, number> = { x_list: 900, rss: 1800, youtube: 3600, hyperdash: 3600 };
+const DEFAULT_INTERVAL: Record<FeedKind, number> = { x_list: 300, rss: 1800, youtube: 3600, hyperdash: 1800, podcast: 900, email: 120 };
+/** Streams are looked for every five minutes: the feed is free, and a stream's calls are the freshest. */
+const LIVES_INTERVAL = 300;
+const UPLOADS: YoutubeUploads[] = ['all', 'videos', 'lives'];
 
 const USAGE = `Usage: npm run cli -- <command>
 
@@ -26,11 +30,18 @@ const USAGE = `Usage: npm run cli -- <command>
   feed:add x_list <list-id> [--name N]      Follow an X list
   feed:add rss <feed-url> [--name N]        Follow a newsletter or blog feed
   feed:add youtube <channel> [--name N]     Follow a YouTube channel (id, URL or @handle)
+      [--uploads all|videos|lives]          Only the Videos tab or only the Live tab (default all)
+  feed:add podcast <feed-url> [--name N]    Follow a podcast that publishes transcripts (podcast:transcript)
+      config: channel (the YouTube channel it is the audio of), recapPattern, titleInclude, titleExclude
+  feed:add email <inbox-address> [--name N]  Read email newsletters from a mailbox kept for them, over IMAP
+      needs IMAP_HOST and IMAP_PASSWORD (and IMAP_USER when it is not the address); checked every 2 minutes
       options: --interval <seconds>  --config '<json>'
   feed:list                                 Show feeds and their state
   feed:set <feed-id> [--enabled true|false] [--interval <seconds>] [--config '<json>']
   traders:sync                              Track the wallets in apps/worker/seeds/hyperdash-wallets.json
   x:backfill --feed <feed-id> [--limit N]   Fetch the list's N most recent posts once (default 100)
+  x:window --feed <feed-id> --from <ISO> --to <ISO>
+                                            Fill a stretch the list can no longer reach from each member's timeline
   ingest [--feed <feed-id>]                 Poll feeds once now, then fetch waiting transcripts
   extract [--posts N] [--long N]            Extract signals from N batches of posts and N long items
   reextract [--feed <feed-id>]              Discard extracted signals and queue their items again
@@ -39,8 +50,9 @@ const USAGE = `Usage: npm run cli -- <command>
   mark                                      Mark open calls to market
   avatars:sync                              Fetch profile pictures for shows and tracked traders (a trader's X picture when the seed names a handle)
   signals [--limit N]                       Show recent signals
-  brief                                     Write today's brief now
+  brief [--date YYYY-MM-DD]                 Write today's brief now, or a missed day's as of 13:00 UTC that day
   alerts                                    Check alert rules now
+  serve                                     The hosted worker: a pass over due sources every minute, and any refresh asked for in the app
   refresh [--due]                           One full pass now: fetch, read, price and mark (what the app's Refresh button runs);
                                             --due polls only feeds whose interval has passed (the app's automatic refresh)
   run                                       Poll continuously on each feed's schedule
@@ -97,6 +109,10 @@ async function main() {
       posts: { type: 'string' },
       long: { type: 'string' },
       due: { type: 'boolean' },
+      uploads: { type: 'string' },
+      date: { type: 'string' },
+      from: { type: 'string' },
+      to: { type: 'string' },
     },
   });
   const [command, ...args] = positionals;
@@ -127,8 +143,10 @@ async function main() {
       }
       case 'feed:add': {
         const [kind, ref] = args as [FeedKind | undefined, string | undefined];
-        if (!kind || !ref || !['x_list', 'rss', 'youtube'].includes(kind)) throw new Error('Usage: feed:add <x_list|rss|youtube> <ref>');
-        const externalRef = kind === 'youtube' ? await resolveYoutubeChannelId(fetch, ref) : ref;
+        if (!kind || !ref || !['x_list', 'rss', 'youtube', 'podcast', 'email'].includes(kind)) throw new Error('Usage: feed:add <x_list|rss|youtube|podcast|email> <ref>');
+        const uploads = (values.uploads ?? 'all') as YoutubeUploads;
+        if (!UPLOADS.includes(uploads)) throw new Error('--uploads must be all, videos or lives');
+        const externalRef = kind === 'youtube' ? youtubeRef(await resolveYoutubeChannelId(fetch, ref), uploads) : ref;
         const { rows } = await db.query<{ id: string }>(
           `insert into feeds (kind, name, external_ref, poll_interval_seconds, config)
            values ($1, $2, $3, $4, $5::jsonb)
@@ -138,7 +156,7 @@ async function main() {
             kind,
             values.name ?? `${kind} ${externalRef}`,
             externalRef,
-            parseNumber(values.interval, 'interval') ?? DEFAULT_INTERVAL[kind],
+            parseNumber(values.interval, 'interval') ?? (kind === 'youtube' && uploads === 'lives' ? LIVES_INTERVAL : DEFAULT_INTERVAL[kind]),
             JSON.stringify(parseJson(values.config) ?? {}),
           ],
         );
@@ -203,6 +221,17 @@ async function main() {
         log('x backfill', { fetched: result.fetched, added: result.added, cost: result.cost, stopped: result.denied?.reason });
         break;
       }
+      case 'x:window': {
+        const feed = values.feed ? await getFeed(ctx, values.feed) : null;
+        const from = values.from ? new Date(values.from) : null;
+        const to = values.to ? new Date(values.to) : null;
+        if (!feed || feed.kind !== 'x_list' || !from || !to || Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) {
+          throw new Error('Usage: x:window --feed <x-list-feed-id> --from <ISO time> --to <ISO time>');
+        }
+        const result = await backfillXWindow(ctx, feed, from, to);
+        log('x window', { accounts: result.accounts, fetched: result.fetched, added: result.added, cost: result.cost, stopped: result.denied?.reason });
+        break;
+      }
       case 'extract': {
         const stats = await extractPending(ctx, {
           postBatches: parseNumber(values.posts, 'posts') ?? 3,
@@ -241,17 +270,10 @@ async function main() {
         break;
       }
       case 'avatars:sync': {
-        // Shows: the channel picture from the public channel page.
-        const shows = await db.query<{ id: string; external_id: string }>(`select id, external_id from sources where kind = 'show'`);
+        // Shows and newsletters without a picture: the channel picture, or the newsletter site's logo.
+        const pictures = await syncSourcePictures(ctx, { limit: 500, force: true });
+        console.log(`Shows and newsletters: ${pictures.found} of ${pictures.checked} found.`);
         let updated = 0;
-        for (const show of shows.rows) {
-          const res = await fetch(`https://www.youtube.com/channel/${show.external_id}`, { headers: { 'user-agent': 'Mozilla/5.0', 'accept-language': 'en' } });
-          const image = (await res.text()).match(/<meta property="og:image" content="([^"]+)"/)?.[1];
-          if (image) {
-            await db.query(`update sources set avatar_url = $2, updated_at = now() where id = $1`, [show.id, image]);
-            updated++;
-          }
-        }
         // Traders with an X handle in the seed file: the picture of that X account. One the list
         // already tracks costs nothing; any other is looked up on X in one request (one user read each).
         const seeded: unknown = JSON.parse(readFileSync(path.join(ROOT, 'apps/worker/seeds/hyperdash-wallets.json'), 'utf8'));
@@ -316,7 +338,11 @@ async function main() {
         break;
       }
       case 'brief': {
-        log('brief', { ...(await generateBrief(ctx)) });
+        const day = values.date;
+        if (day && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('--date takes YYYY-MM-DD');
+        const asOf = day ? new Date(`${day}T13:00:00Z`) : undefined;
+        if (asOf && asOf.getTime() > Date.now()) throw new Error('That day has not reached 13:00 UTC yet.');
+        log('brief', { date: day ?? 'today', ...(await generateBrief(ctx, 24, asOf)) });
         break;
       }
       case 'alerts': {
@@ -338,6 +364,15 @@ async function main() {
       case 'refresh': {
         const state = await refresh(ctx, { due: values.due === true });
         log('refresh', { status: state.status, ...state.totals, notes: state.notes, error: state.error });
+        break;
+      }
+      case 'serve': {
+        // The hosted worker: scheduled passes, plus refreshes asked for in the app.
+        const controller = new AbortController();
+        for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => controller.abort());
+        log('worker serving');
+        await serveLoop(ctx, { signal: controller.signal });
+        log('worker stopped');
         break;
       }
       case 'run': {

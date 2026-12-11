@@ -43,6 +43,11 @@ export interface RenderItem {
     media?: { type?: string; url?: string; alt?: string | null }[];
     /** Streams: when it went live, set once its transcript is in. */
     startedAt?: string;
+    /** A recap cut from a live stream that could not be read: when that live ran, and the recap's length. */
+    recap?: boolean;
+    liveStartedAt?: string;
+    liveEndedAt?: string;
+    recapSeconds?: number;
   } | null;
 }
 
@@ -50,17 +55,35 @@ export interface RenderItem {
 const MAX_STREAM_OFFSET_SECONDS = 24 * 3600;
 
 /**
- * When a signal was said. On a live stream that is the stream's start plus the quote's offset in
- * it, so a call made three hours in is priced three hours in. Anything else counts from when it
- * was published: a recorded video's offset says nothing about when the words reached the public.
+ * When a signal was said, and whether that time is an estimate.
+ *
+ * - On a live stream: the stream's start plus the quote's offset in it, so a call made three hours
+ *   in is priced three hours in.
+ * - In a recap of a live that could not be read: the recap follows the stream in order, so a quote
+ *   two-fifths of the way through the recap is placed two-fifths of the way through the live. That
+ *   is an estimate, and is marked as one; a quote with no offset is placed mid-stream.
+ * - Anything else counts from when it was published: a recorded video's offset says nothing about
+ *   when the words reached the public.
  */
-export function calledAtOf(item: Pick<RenderItem, 'published_at' | 'raw'>, timestampSeconds: number | null | undefined): string {
-  const started = item.raw?.startedAt ? Date.parse(item.raw.startedAt) : Number.NaN;
-  if (Number.isFinite(started) && typeof timestampSeconds === 'number' && Number.isFinite(timestampSeconds)) {
-    const offset = Math.min(Math.max(timestampSeconds, 0), MAX_STREAM_OFFSET_SECONDS);
-    return new Date(started + offset * 1000).toISOString();
+export function callTimeOf(
+  item: Pick<RenderItem, 'published_at' | 'raw'>,
+  timestampSeconds: number | null | undefined,
+): { at: string; estimated: boolean } {
+  const raw = item.raw ?? {};
+  const offset = typeof timestampSeconds === 'number' && Number.isFinite(timestampSeconds) ? timestampSeconds : null;
+  const started = raw.startedAt ? Date.parse(raw.startedAt) : Number.NaN;
+  if (Number.isFinite(started) && offset !== null) {
+    const seconds = Math.min(Math.max(offset, 0), MAX_STREAM_OFFSET_SECONDS);
+    return { at: new Date(started + seconds * 1000).toISOString(), estimated: false };
   }
-  return new Date(item.published_at).toISOString();
+  const liveStart = raw.liveStartedAt ? Date.parse(raw.liveStartedAt) : Number.NaN;
+  const liveEnd = raw.liveEndedAt ? Date.parse(raw.liveEndedAt) : Number.NaN;
+  if (Number.isFinite(liveStart) && Number.isFinite(liveEnd) && liveEnd > liveStart) {
+    const length = Number(raw.recapSeconds);
+    const share = offset !== null && length > 0 ? Math.min(Math.max(offset / length, 0), 1) : 0.5;
+    return { at: new Date(liveStart + share * (liveEnd - liveStart)).toISOString(), estimated: true };
+  }
+  return { at: new Date(item.published_at).toISOString(), estimated: false };
 }
 
 interface Referenced {
@@ -105,7 +128,7 @@ async function claim(ctx: Ctx, long: boolean, limit: number, lane?: { index: num
         where content_status = 'ready'
           and (extraction_status = 'pending'
                or (extraction_status = 'processing' and extraction_locked_until < $1))
-          and (platform = 'youtube' or length(text) > ${LONG_TEXT_CHARS}) = $2
+          and (platform in ('youtube', 'podcast', 'email') or length(text) > ${LONG_TEXT_CHARS}) = $2
           and ($4::int is null or mod(abs(hashtext(source_id::text)), $5::int) = $4::int)
         order by published_at
         limit $3
@@ -230,7 +253,14 @@ async function renderLong(ctx: Ctx, item: PendingItem): Promise<string> {
 /** The prompt for one long item. `body` is the article text, or the transcript with [h:mm:ss] markers. */
 export function renderDocument(item: RenderItem, body: string): string {
   const when = `${weekday(item.published_at)} ${new Date(item.published_at).toISOString().slice(0, 10)}`;
-  const what = item.platform === 'youtube' ? 'an auto-captioned transcript of a show (expect transcription errors in names and tickers)' : 'an article';
+  const what =
+    item.platform === 'youtube'
+      ? 'an auto-captioned transcript of a show (expect transcription errors in names and tickers)'
+      : item.platform === 'podcast'
+        ? 'a machine transcript of a show\'s podcast episode, with the voices labelled Speaker 1, Speaker 2 and so on in the order they first speak (expect transcription errors in names and tickers; give a speaker\'s real name only when the show says it)'
+        : item.platform === 'email'
+          ? 'a newsletter issue that arrived by email (its author is the newsletter)'
+          : 'an article';
   return `Extract signals from this document. It is ${what} from ${author(item)}, published ${when}.\nTitle: ${item.title ? decodeEntities(item.title) : '(none)'}\n\n<source>\n${decodeEntities(body)}\n</source>`;
 }
 
@@ -281,7 +311,9 @@ const squash = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
  */
 async function speakerSource(q: Queryable, item: PendingItem, speaker: string | null): Promise<string | null> {
   const name = speaker?.trim();
-  if (!name || item.platform !== 'youtube') return null;
+  if (!name || (item.platform !== 'youtube' && item.platform !== 'podcast')) return null;
+  // A podcast transcript's voice labels are not people.
+  if (/^speaker\s*\d+$/i.test(name)) return null;
   const key = squash(name);
   const host = squash(item.source_name);
   if (key.length < 2 || host.includes(key) || key.includes(host)) return null;
@@ -453,9 +485,10 @@ async function saveSignals(
     speakerId: string | null;
     earlierId: string | null;
     calledAt: string;
+    estimated: boolean;
   }[] = [];
   for (const s of signals) {
-    const calledAt = calledAtOf(item, s.timestamp_seconds);
+    const { at: calledAt, estimated } = callTimeOf(item, s.timestamp_seconds);
     const asset = tickerOf(s.asset);
     const isCall = isCallable(s);
     const speakerId = await speakerSource(q, item, s.speaker);
@@ -474,11 +507,11 @@ async function saveSignals(
       );
       earlierId = earlier.rows[0]?.id ?? null;
     }
-    rows.push({ s, asset, isCall, speakerId, earlierId, calledAt });
+    rows.push({ s, asset, isCall, speakerId, earlierId, calledAt, estimated });
   }
   // A pair restated is a repeat when both legs are; see repeatedCalls.
   const repeated = repeatedCalls(rows.map((r) => ({ ticker: r.asset, pairWith: r.s.pair_with, seen: r.earlierId !== null })));
-  for (const [index, { s, asset, isCall, speakerId, earlierId, calledAt }] of rows.entries()) {
+  for (const [index, { s, asset, isCall, speakerId, earlierId, calledAt, estimated }] of rows.entries()) {
     if (isCall) calls++;
     const horizonDays =
       positive(s.horizon_days) ??
@@ -516,6 +549,8 @@ async function saveSignals(
           contractAddress: s.contract_address?.trim() || null,
           speaker: s.speaker,
           timestampSeconds: s.timestamp_seconds,
+          // Placed in a live from where it falls in a recap of it; see callTimeOf.
+          ...(estimated ? { timeEstimated: true } : {}),
           extractedType: s.type,
           // The other leg when the author framed this call and that one as a single trade, long one
           // against short the other: its ticker, uppercase, no "$". null for everything else. Set on
@@ -829,6 +864,13 @@ export async function extractPending(
     ctx.log('extraction skipped: the signals.headline column is missing, run the migrations first');
     return stats;
   }
+  // A muted account is hidden everywhere, so what it posts is not read either. Its posts are
+  // passed over for good: unmuting it reads what it posts from then on, not the backlog.
+  await ctx.db.query(
+    `update items i set extraction_status = 'skipped', raw = i.raw || '{"skipped":"muted"}'::jsonb
+       from sources s
+      where s.id = i.source_id and s.muted and i.extraction_status = 'pending'`,
+  );
 
   // Posts get the second read. Shows and articles do not: they are read by the stronger model at
   // medium effort, and a three-hour transcript cannot be re-read for the price of a batch of posts.

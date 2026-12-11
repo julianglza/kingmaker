@@ -1,4 +1,4 @@
-import { BudgetExceededError, charge, type Queryable } from '@app/core';
+import { BudgetExceededError, chargeQuick, type Queryable } from '@app/core';
 import type { Ctx } from '../types';
 
 const BASE = 'https://pro-api.coingecko.com/api/v3';
@@ -42,7 +42,7 @@ export async function cgGet<T>(
 ): Promise<T> {
   const key = ctx.env.COINGECKO_API_KEY;
   if (!key) throw new Error('COINGECKO_API_KEY is not set');
-  const denied = await charge(ctx.db, 'coingecko', operation, 1, {}, { path }, ctx.now());
+  const denied = await chargeQuick(ctx.db, 'coingecko', operation, 1, {}, { path }, ctx.now());
   if (denied) throw new BudgetExceededError(denied);
   const url = new URL(BASE + path);
   for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, v);

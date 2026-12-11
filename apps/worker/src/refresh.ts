@@ -2,6 +2,7 @@ import { evaluateAlerts } from './alerts';
 import { briefIfDue } from './brief';
 import { extractPending } from './extract/extract';
 import { readPosts } from './extract/read';
+import { syncSourcePictures } from './avatars';
 import { processTranscripts } from './ingest/transcripts';
 import { claimDueFeed, listEnabledFeeds, runFeed } from './runner';
 import { markSignals } from './signals/mark';
@@ -92,6 +93,7 @@ export async function refresh(ctx: Ctx, opts: { due?: boolean } = {}): Promise<R
     state.step = 'transcripts';
     await save(ctx, state);
     await processTranscripts(ctx, 10);
+    await syncSourcePictures(ctx, { limit: 10 });
 
     state.step = 'reading';
     await save(ctx, state);
@@ -160,4 +162,49 @@ export async function refresh(ctx: Ctx, opts: { due?: boolean } = {}): Promise<R
   state.finishedAt = ctx.now().toISOString();
   await save(ctx, state);
   return state;
+}
+
+/** Where the hosted app leaves a refresh someone asked for; the always-on worker takes it. */
+export const REFRESH_REQUEST_KEY = 'refresh_request';
+
+/** Take the refresh someone asked for in the app, if there is one. Only one worker gets it. */
+export async function takeRefreshRequest(ctx: Ctx): Promise<boolean> {
+  const { rows } = await ctx.db.query(`delete from app_settings where key = $1 returning key`, [REFRESH_REQUEST_KEY]);
+  return rows.length > 0;
+}
+
+async function automaticOn(ctx: Ctx): Promise<boolean> {
+  const { rows } = await ctx.db.query<{ value: { on?: boolean } }>(`select value from app_settings where key = 'refresh_auto'`);
+  return rows[0]?.value?.on !== false;
+}
+
+/**
+ * The hosted worker: every `everyMs` one pass over whatever is due (each source on its own
+ * interval), the same pass the app's Refresh runs; and at once, a full refresh whenever someone
+ * asks for one in the app. The admin's automatic switch in the app pauses the scheduled passes.
+ */
+export async function serveLoop(ctx: Ctx, opts: { signal: AbortSignal; everyMs?: number; checkMs?: number }): Promise<void> {
+  const everyMs = opts.everyMs ?? 60_000;
+  const checkMs = opts.checkMs ?? 5_000;
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      opts.signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
+  let nextPass = 0;
+  while (!opts.signal.aborted) {
+    try {
+      const asked = await takeRefreshRequest(ctx);
+      if (asked || (Date.now() >= nextPass && (await automaticOn(ctx)))) {
+        const state = await refresh(ctx, asked ? {} : { due: true });
+        nextPass = Date.now() + everyMs;
+        if (asked || state.totals.signals > 0 || state.status === 'failed') ctx.log(asked ? 'refresh (asked)' : 'refresh', { status: state.status, ...state.totals, notes: state.notes, error: state.error });
+      }
+    } catch (err) {
+      ctx.log('serve pass failed', { error: err instanceof Error ? err.message : String(err) });
+      nextPass = Date.now() + everyMs;
+    }
+    // Look for a request every few seconds, so the button answers quickly between passes.
+    await sleep(checkMs);
+  }
 }

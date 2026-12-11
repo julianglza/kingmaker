@@ -100,7 +100,7 @@ beforeEach(async () => {
     env: { COINGECKO_API_KEY: 'cg', HYPERDASH_API_KEY: 'hd', X_BEARER_TOKEN: 'x', EXTRACT_CHECK_MODEL: 'off' },
     now: () => clock,
     log: () => {},
-    transcribe: async () => null,
+    transcribe: async () => ({ lines: null }),
     llm: async (req) => {
       llmCalls.push(req);
       const posts = (req.user.match(/^\[\d+\] /gm) ?? ['[1] ']).map((_, i) => i + 1);
@@ -117,6 +117,22 @@ beforeEach(async () => {
 });
 
 describe('extraction', () => {
+  it('does not read posts from a muted account, and reads them again once it is unmuted', async () => {
+    await addPost('1', 'Adding to my SOL long here');
+    await db.query(`update sources set muted = true`);
+    await extractPending(ctx);
+    expect(llmCalls).toHaveLength(0);
+    const { rows } = await db.query<{ extraction_status: string }>(`select extraction_status from items where external_id = '1'`);
+    expect(rows[0]!.extraction_status).toBe('skipped');
+
+    await db.query(`update sources set muted = false`);
+    await addPost('2', 'Adding to my ETH long here');
+    llmSignals = [{ post: 1, quote: 'Adding to my ETH long here', asset: 'ETH' }];
+    await extractPending(ctx);
+    // Only the post made after unmuting: what was passed over while muted stays passed over.
+    expect(llmCalls).toHaveLength(1);
+  });
+
   it('batches posts into one call, attributes signals by post number and records the cost', async () => {
     await addPost('1', 'gm');
     await addPost('2', 'Adding to my SOL long here, target 150');

@@ -146,8 +146,12 @@ interface NewsItem {
 
 const trim = (v: unknown, n: number) => (typeof v === 'string' && v.length > n ? `${v.slice(0, n)}…` : v);
 
-/** The market at writing time. Missing pieces are left out rather than failing the brief. */
-async function market(ctx: Ctx, extraIds: string[]): Promise<MarketSnapshot | null> {
+/**
+ * The market at writing time. Missing pieces are left out rather than failing the brief. For a brief
+ * written after its day (`asOf`), prices come from each coin's history up to that moment instead.
+ */
+async function market(ctx: Ctx, extraIds: string[], asOf?: Date): Promise<MarketSnapshot | null> {
+  if (asOf) return pastMarket(ctx, extraIds, asOf);
   const safe = async <T>(p: Promise<T>) => p.catch((err) => {
     ctx.log('brief: market data skipped', { error: err instanceof Error ? err.message : String(err) });
     return null;
@@ -172,16 +176,88 @@ async function market(ctx: Ctx, extraIds: string[]): Promise<MarketSnapshot | nu
   };
 }
 
+/** The market as it stood at `at`: prices and moves from each coin's history, and that day's fear and greed. */
+async function pastMarket(ctx: Ctx, extraIds: string[], at: Date): Promise<MarketSnapshot | null> {
+  const ids = [...new Set(['bitcoin', 'ethereum', 'solana', ...extraIds])].slice(0, 9);
+  const from = Math.floor((at.getTime() - 7 * 86_400_000 - 3_600_000) / 1000);
+  const to = Math.floor(at.getTime() / 1000);
+  const series = await Promise.all(
+    ids.map((id) =>
+      cgGet<{ prices?: [number, number][] }>(ctx, 'brief_market', `/coins/${id}/market_chart/range`, { vs_currency: 'usd', from: String(from), to: String(to) })
+        .then((r) => ({ id, prices: (r.prices ?? []).sort((a, b) => a[0] - b[0]) }))
+        .catch(() => ({ id, prices: [] as [number, number][] })),
+    ),
+  );
+  // The last price at or before a moment.
+  const before = (prices: [number, number][], t: number) => prices.filter((p) => p[0] <= t).at(-1)?.[1] ?? null;
+  const change = (now: number | null, then: number | null) => (now !== null && then ? ((now - then) / then) * 100 : null);
+  const symbols = await ctx.db.query<{ coingecko_id: string; symbol: string }>(`select distinct on (coingecko_id) coingecko_id, symbol from assets where coingecko_id = any($1::text[])`, [ids]);
+  const symbolOf = new Map(symbols.rows.map((r) => [r.coingecko_id, r.symbol.toUpperCase()]));
+  const coins = series
+    .filter((c) => c.prices.length > 0)
+    .map((c) => {
+      const price = before(c.prices, at.getTime());
+      return { id: c.id, symbol: symbolOf.get(c.id) ?? c.id.toUpperCase(), price, change24h: change(price, before(c.prices, at.getTime() - 86_400_000)), change7d: change(price, c.prices[0]![1]) };
+    });
+  const days = Math.max(2, Math.ceil((ctx.now().getTime() - at.getTime()) / 86_400_000) + 2);
+  const fear = await cgGet<{ fear_and_greed?: [number, number, string][] }>(ctx, 'brief_market', '/global/fear_and_greed_chart', { days: String(days) }).catch(() => null);
+  const point = (fear?.fear_and_greed ?? []).map((f) => [f[0] < 1e12 ? f[0] * 1000 : f[0], f[1], f[2]] as const).filter((f) => f[0] <= at.getTime()).sort((a, b) => a[0] - b[0]).at(-1);
+  if (coins.length === 0) return null;
+  return {
+    at: at.toISOString(),
+    marketCap: null,
+    marketCapChange24h: null,
+    btcDominance: null,
+    fearGreed: point ? { value: Math.round(point[1]), label: point[2].replace(/_/g, ' ') } : null,
+    coins,
+  };
+}
+
 /** The day's headlines: general crypto news plus news on the coins the feed talks about most. */
-async function headlines(ctx: Ctx, coinIds: string[]): Promise<NewsItem[]> {
+async function headlines(ctx: Ctx, coinIds: string[], asOf?: Date): Promise<NewsItem[]> {
   type Raw = { title: string; url: string; source_name?: string; posted_at: string; related_coin_ids?: string[] };
   const get = (params: Record<string, string>) =>
-    cgGet<Raw[]>(ctx, 'brief_news', '/news', { per_page: '12', page: '1', language: 'en', ...params }).catch(() => [] as Raw[]);
-  const lists = await Promise.all([get({ per_page: '20' }), ...coinIds.slice(0, 3).map((coin_id) => get({ coin_id, per_page: '5' }))]);
+    cgGet<Raw[]>(ctx, 'brief_news', '/news', { per_page: '12', page: '1', language: 'en', ...params }).then((r) => (Array.isArray(r) ? r : [])).catch(() => [] as Raw[]);
+  const lists = asOf
+    ? await Promise.all([newsAt({ per_page: '20' }), ...coinIds.slice(0, 3).map((coin_id) => newsAt({ coin_id, per_page: '20' }))])
+    : await Promise.all([get({ per_page: '20' }), ...coinIds.slice(0, 3).map((coin_id) => get({ coin_id, per_page: '5' }))]);
+
+  /**
+   * News is newest first, page by page. For a late brief, find the page where `asOf` falls (doubling,
+   * then halving, so a few requests instead of dozens) and read it and the next older page.
+   */
+  async function newsAt(params: Record<string, string>): Promise<Raw[]> {
+    const at = asOf!.getTime();
+    const time = (n: Raw) => new Date(n.posted_at).getTime();
+    const pages = new Map<number, Raw[]>();
+    const page = async (n: number) => {
+      if (!pages.has(n)) pages.set(n, await get({ ...params, page: String(n) }));
+      return pages.get(n)!;
+    };
+    // A page "reaches" asOf when its oldest item is at or before it (or it is empty: past the end).
+    const reaches = async (n: number) => {
+      const items = await page(n);
+      return items.length === 0 || time(items.at(-1)!) <= at;
+    };
+    let hi = 1;
+    while (!(await reaches(hi)) && hi < 256) hi *= 2;
+    let lo = Math.max(1, Math.floor(hi / 2));
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (await reaches(mid)) hi = mid;
+      else lo = mid + 1;
+    }
+    return [...(await page(hi)), ...(await page(hi + 1))];
+  }
   const seen = new Set<string>();
   const out: NewsItem[] = [];
   for (const n of lists.flat()) {
     if (!n?.url || seen.has(n.url)) continue;
+    // A brief written after its day only uses headlines out by then, from the two days before.
+    if (asOf) {
+      const t = new Date(typeof n.posted_at === 'number' ? (n.posted_at as number) * 1000 : n.posted_at).getTime();
+      if (!Number.isFinite(t) || t > asOf.getTime() || t < asOf.getTime() - 2 * 86_400_000) continue;
+    }
     seen.add(n.url);
     out.push({ title: n.title, url: n.url, source: n.source_name ?? '', postedAt: n.posted_at, coins: (n.related_coin_ids ?? []).slice(0, 3) });
   }
@@ -189,7 +265,9 @@ async function headlines(ctx: Ctx, coinIds: string[]): Promise<NewsItem[]> {
 }
 
 /** Everything the brief is written from, plus the numbers the app will show beside it. */
-export async function gather(ctx: Ctx, since: Date) {
+export async function gather(ctx: Ctx, since: Date, asOf?: Date) {
+  // Everything is read as it stood at `until`: now, or the moment a late brief is written for.
+  const until = asOf ?? ctx.now();
   const q = async <T>(sql: string, params: unknown[] = []) => (await ctx.db.query<T>(sql, params)).rows;
   const raw = await q<Row & { importance: number | null; coingecko_id: string | null }>(
     `select s.id, s.type as kind, s.direction, coalesce(a.symbol, s.asset_text) as asset, a.coingecko_id, coalesce(p.name, src.name) as who,
@@ -199,9 +277,9 @@ export async function gather(ctx: Ctx, since: Date) {
             to_char(s.called_at, 'Mon DD HH24:MI') as at
        from signals s join sources src on src.id = s.source_id join items i on i.id = s.item_id
        left join sources p on p.id = s.speaker_source_id left join assets a on a.id = s.asset_id
-      where s.origin = 'extracted' and s.status = 'active' and not src.muted and not coalesce(p.muted, false) and s.called_at > $1
+      where s.origin = 'extracted' and s.status = 'active' and not src.muted and not coalesce(p.muted, false) and s.called_at > $1 and s.called_at <= $2
       order by (s.type = 'call') desc, s.importance desc nulls last, s.called_at desc limit 260`,
-    [since.toISOString()],
+    [since.toISOString(), until.toISOString()],
   );
   // Every call is kept. Takes are capped at three per person, their most important, so one prolific
   // account cannot crowd out everyone else; the total stays well inside one request.
@@ -215,7 +293,7 @@ export async function gather(ctx: Ctx, since: Date) {
 
   const yesterday = (await q<{ data: PriorBrief | null; brief_date: string }>(
     `select data, brief_date::text from briefs where user_id is null and brief_date < $1 order by brief_date desc limit 1`,
-    [ctx.now().toISOString().slice(0, 10)],
+    [until.toISOString().slice(0, 10)],
   ))[0];
   const priorSizes = yesterday?.data?.stats?.positions ?? {};
 
@@ -224,13 +302,16 @@ export async function gather(ctx: Ctx, since: Date) {
             round(s.size_usd)::float8 as size_usd, s.outcome, round(s.return_pct, 1)::float8 as return_pct,
             (s.asset_hint->>'preexisting')::boolean as preexisting, s.called_at, s.resolved_at
        from signals s join sources src on src.id = s.source_id
-      where s.origin = 'trade' and not src.muted and (s.outcome = 'open' or s.resolved_at > $1)
+      where s.origin = 'trade' and not src.muted and s.called_at <= $2 and (s.resolved_at is null or s.resolved_at > $1)
       order by s.size_usd desc nulls last limit 40`,
-    [since.toISOString()],
+    [since.toISOString(), until.toISOString()],
   );
-  const positions = trades.map(({ preexisting, called_at, resolved_at, ...t }) => {
+  const positions = trades.map(({ preexisting, called_at, resolved_at, ...raw }) => {
+    // Closed after `until`: still open as the brief's moment saw it.
+    const later = !!resolved_at && resolved_at > until;
+    const t = later ? { ...raw, outcome: 'open', return_pct: null } : raw;
     let change = 'held';
-    if (resolved_at && resolved_at > since) change = 'closed';
+    if (resolved_at && !later && resolved_at > since) change = 'closed';
     else if (!preexisting && called_at > since) change = 'opened';
     else {
       const before = priorSizes[t.id];
@@ -247,9 +328,9 @@ export async function gather(ctx: Ctx, since: Date) {
             coalesce(p.kind, src.kind) as source_kind, s.outcome, round(s.return_pct, 1)::float8 as return_pct
        from signals s join sources src on src.id = s.source_id
        left join sources p on p.id = s.speaker_source_id left join assets a on a.id = s.asset_id
-      where s.resolved_at > $1 and s.outcome in ('hit', 'miss') and coalesce(p.kind, src.kind) <> 'x_account'
+      where s.resolved_at > $1 and s.resolved_at <= $2 and s.outcome in ('hit', 'miss') and coalesce(p.kind, src.kind) <> 'x_account'
       order by s.resolved_at desc limit 25`,
-    [since.toISOString()],
+    [since.toISOString(), until.toISOString()],
   );
 
   const records = await q(
@@ -257,10 +338,10 @@ export async function gather(ctx: Ctx, since: Date) {
             count(*) filter (where s.outcome = 'hit')::int as hits,
             round(avg(s.return_pct) filter (where s.outcome in ('hit', 'miss')), 1)::float8 as avg_return_pct
        from signals s join sources src on src.id = coalesce(s.speaker_source_id, s.source_id)
-      where s.status = 'active' and s.resolved_at > $1 and src.kind <> 'x_account'
+      where s.status = 'active' and s.resolved_at > $1 and s.resolved_at <= $2 and src.kind <> 'x_account'
       group by src.id having count(*) filter (where s.outcome in ('hit', 'miss')) > 0
       order by count(*) filter (where s.outcome in ('hit', 'miss')) desc limit 30`,
-    [new Date(ctx.now().getTime() - 30 * 86_400_000).toISOString()],
+    [new Date(until.getTime() - 30 * 86_400_000).toISOString(), until.toISOString()],
   );
 
   const calls = signals.filter((s) => s.kind === 'call');
@@ -277,7 +358,7 @@ export async function gather(ctx: Ctx, since: Date) {
   const mentions = new Map<string, number>();
   for (const s of signals) if (s.coingecko_id) mentions.set(s.coingecko_id, (mentions.get(s.coingecko_id) ?? 0) + 1);
   const topCoins = [...mentions].sort((a, b) => b[1] - a[1]).map(([id]) => id).filter((id) => !['bitcoin', 'ethereum', 'solana'].includes(id));
-  const [snapshot, news] = await Promise.all([market(ctx, topCoins.slice(0, 6)), headlines(ctx, topCoins)]);
+  const [snapshot, news] = await Promise.all([market(ctx, topCoins.slice(0, 6), asOf), headlines(ctx, topCoins, asOf)]);
 
   const returns = resolved.map((r) => r.return_pct).filter((r): r is number => typeof r === 'number');
   const open = positions.filter((t) => t.outcome === 'open');
@@ -384,14 +465,15 @@ function costOf(model: string, usage: Anthropic.Beta.BetaUsage): number {
  * Write today's brief with Claude and store it. The call is reserved against the LLM budget
  * first and refused if it would exceed it. Running it again the same day replaces the brief.
  */
-export async function generateBrief(ctx: Ctx, hours = 24): Promise<{ status: 'ok' | 'empty' | 'budget_blocked' | 'refused'; cost: number }> {
-  const now = ctx.now();
-  const { text, labels, stats, news, count } = await gather(ctx, new Date(now.getTime() - hours * 3_600_000));
+export async function generateBrief(ctx: Ctx, hours = 24, asOf?: Date): Promise<{ status: 'ok' | 'empty' | 'budget_blocked' | 'refused'; cost: number }> {
+  // `asOf` writes a missed day's brief late, from what was known at that moment.
+  const now = asOf ?? ctx.now();
+  const { text, labels, stats, news, count } = await gather(ctx, new Date(now.getTime() - hours * 3_600_000), asOf);
   if (count === 0) return { status: 'empty', cost: 0 };
   if (!ctx.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not set');
 
   const worstCase = llmCost(MODEL, { inputTokens: Math.ceil((SYSTEM.length + text.length) / 3) + 1500, outputTokens: MAX_TOKENS });
-  const hold = await reserve(ctx.db, 'anthropic', 'brief', worstCase, {}, { model: MODEL }, now);
+  const hold = await reserve(ctx.db, 'anthropic', 'brief', worstCase, {}, { model: MODEL, ...(asOf ? { asOf: asOf.toISOString() } : {}) }, ctx.now());
   if (!hold.ok) return { status: 'budget_blocked', cost: 0 };
 
   const client = new Anthropic({ apiKey: ctx.env.ANTHROPIC_API_KEY });

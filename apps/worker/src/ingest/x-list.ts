@@ -208,9 +208,11 @@ export async function ingestXList(ctx: Ctx, feed: Feed, runId: string): Promise<
   let fetched = 0;
   let added = 0;
 
-  // Member profiles: on the first poll, and again when an unknown author shows up, at most once a day.
+  // Member profiles: on the first poll (retried at most once a day). Authors added to the list later
+  // are looked up one by one when their first post arrives (see lookUpAuthors), which costs one user
+  // read each instead of reading every member again.
   const lastAttempt = typeof cursor.membersAttemptAt === 'string' ? Date.parse(cursor.membersAttemptAt) : 0;
-  const needsMembers = !cursor.membersSyncedAt || cursor.unknownAuthors === true;
+  const needsMembers = !cursor.membersSyncedAt;
   if (needsMembers && now.getTime() - lastAttempt >= DAY_MS) {
     cursor.membersAttemptAt = now.toISOString();
     const sync = await syncListMembers(ctx, feed, runId);
@@ -237,6 +239,7 @@ export async function ingestXList(ctx: Ctx, feed: Feed, runId: string): Promise<
   let denied: BudgetDenied | undefined;
   let caughtUp = false;
   let freshTotal = 0;
+  let pagesRead = 0;
 
   for (let page = 0; page < config.maxPagesPerRun; page++) {
     // Worst case for this request: every slot filled, plus one quoted post each if expanding quotes.
@@ -258,6 +261,7 @@ export async function ingestXList(ctx: Ctx, feed: Feed, runId: string): Promise<
         pagination_token: pageToken,
       });
       requests++;
+      pagesRead++;
     } catch (err) {
       await release(ctx.db, hold.reservation, 'request failed');
       throw err;
@@ -300,11 +304,36 @@ export async function ingestXList(ctx: Ctx, feed: Feed, runId: string): Promise<
     want = 100;
   }
 
+  // A poll that ran out of pages before reaching what it had already seen leaves a gap (after the
+  // worker was stopped for a day, say). Its place is kept, and later polls page back through it
+  // with the pages they have left over, so a pause is filled in rather than skipped.
+  if (!caughtUp && lastSeen !== null && pageToken && !denied) {
+    cursor.gap = { token: pageToken, untilId: lastSeen.toString() };
+    meta.gap = 'left for the next polls';
+  } else if (!caughtUp && lastSeen !== null) {
+    meta.gap = denied ? `budget:${denied.reason}` : 'not reached';
+  } else if (!denied && isGap(cursor.gap) && pagesRead < config.maxPagesPerRun) {
+    const filled = await fillGap(ctx, feed, config, cursor, config.maxPagesPerRun - pagesRead, refs);
+    fetched += filled.fetched;
+    added += filled.added;
+    cost += filled.cost;
+    requests += filled.requests;
+    meta.gapFilled = filled.added;
+    if (filled.denied) denied = filled.denied;
+  }
+
+  // Authors not in the list's member profiles yet (added to the list since it was last read) are
+  // looked up now, one user read each, so their posts show their name instead of a placeholder.
+  if (cursor.unknownAuthors === true && !denied) {
+    const looked = await lookUpAuthors(ctx, feed, refs);
+    cost += looked.cost;
+    requests += looked.requests;
+    if (looked.resolved) cursor.unknownAuthors = false;
+  }
+
   if (denied && fetched === 0) {
     return { status: 'budget_blocked', fetched, added, requests, cost, cursor, denied, meta };
   }
-  // Posts older than what we fetched but newer than the last poll were not reached.
-  if (!caughtUp && lastSeen !== null) meta.gap = denied ? `budget:${denied.reason}` : 'max pages reached';
 
   if (maxId !== null) cursor.lastSeenId = maxId.toString();
   if (hoursSince !== null) {
@@ -312,6 +341,114 @@ export async function ingestXList(ctx: Ctx, feed: Feed, runId: string): Promise<
   }
   cursor.polledAt = now.toISOString();
   return { status: 'ok', fetched, added, requests, cost, cursor, meta };
+}
+
+interface Gap {
+  token: string;
+  untilId: string;
+}
+
+function isGap(value: unknown): value is Gap {
+  return typeof value === 'object' && value !== null && typeof (value as Gap).token === 'string' && typeof (value as Gap).untilId === 'string';
+}
+
+/**
+ * Page back through a gap left by an earlier poll, newest first, storing the posts newer than the
+ * last one seen before the gap. Closes the gap when it reaches that post or the list runs out.
+ */
+async function fillGap(
+  ctx: Ctx,
+  feed: Feed,
+  config: XListConfig,
+  cursor: Record<string, unknown>,
+  pages: number,
+  refs: { feedId: string; runId?: string },
+): Promise<{ fetched: number; added: number; cost: number; requests: number; denied?: BudgetDenied }> {
+  const prices = xPrices(ctx.env);
+  const gap = cursor.gap as Gap;
+  const until = BigInt(gap.untilId);
+  let fetched = 0;
+  let added = 0;
+  let cost = 0;
+  let requests = 0;
+  for (let page = 0; page < pages; page++) {
+    const worstCase = 100 * prices.postRead * (config.expandQuotes ? 2 : 1);
+    const hold = await reserve(ctx.db, 'x', 'list_posts_gap', worstCase, refs, { maxResults: 100 }, ctx.now());
+    if (!hold.ok) return { fetched, added, cost, requests, denied: hold };
+    let body: XListPostsResponse;
+    try {
+      body = await xGet<XListPostsResponse>(ctx, `/lists/${feed.external_ref}/tweets`, {
+        max_results: '100',
+        'tweet.fields': 'created_at,author_id,conversation_id,referenced_tweets,entities,public_metrics,note_tweet,lang,attachments',
+        expansions: config.expandQuotes ? 'referenced_tweets.id,attachments.media_keys' : 'attachments.media_keys',
+        'media.fields': 'type,url,preview_image_url,alt_text',
+        pagination_token: gap.token,
+      });
+      requests++;
+    } catch (err) {
+      await release(ctx.db, hold.reservation, 'request failed');
+      // A page token X no longer accepts cannot be resumed: the gap is given up.
+      if (err instanceof XApiError && err.status === 400) delete cursor.gap;
+      else throw err;
+      break;
+    }
+    const posts = body.data ?? [];
+    const included = body.includes?.tweets ?? [];
+    const billable = (await countBillable(ctx, posts.map((p) => p.id))) + included.length;
+    await settle(ctx.db, hold.reservation, billable * prices.postRead, { returned: posts.length, included: included.length, billable, gap: true });
+    cost += billable * prices.postRead;
+    fetched += posts.length;
+    const inGap = posts.filter((p) => BigInt(p.id) > until);
+    added += await storePosts(ctx, feed, config, inGap, included, cursor, body.includes?.media ?? []);
+    const next = body.meta?.next_token;
+    if (inGap.length < posts.length || posts.length === 0 || !next) {
+      delete cursor.gap;
+      break;
+    }
+    gap.token = next;
+  }
+  return { fetched, added, cost, requests };
+}
+
+/** Look up the list's authors still under a placeholder name, in one request (one user read each). */
+async function lookUpAuthors(ctx: Ctx, feed: Feed, refs: { feedId: string; runId?: string }): Promise<{ resolved: boolean; cost: number; requests: number }> {
+  const prices = xPrices(ctx.env);
+  const { rows } = await ctx.db.query<{ external_id: string }>(
+    `select s.external_id from sources s join feed_sources fs on fs.source_id = s.id
+      where fs.feed_id = $1 and s.kind = 'x_account' and s.meta ? 'placeholder' limit 100`,
+    [feed.id],
+  );
+  if (rows.length === 0) return { resolved: true, cost: 0, requests: 0 };
+  const hold = await reserve(ctx.db, 'x', 'user_lookup', rows.length * prices.userRead, refs, { users: rows.length }, ctx.now());
+  if (!hold.ok) return { resolved: false, cost: 0, requests: 0 };
+  let users: XUser[] = [];
+  try {
+    const body = await xGet<{ data?: XUser[] }>(ctx, '/users', {
+      ids: rows.map((r) => r.external_id).join(','),
+      'user.fields': 'username,name,description,profile_image_url,public_metrics,verified',
+    });
+    users = body.data ?? [];
+  } catch (err) {
+    await release(ctx.db, hold.reservation, 'request failed');
+    ctx.log('author lookup failed', { feed: feed.name, error: err instanceof Error ? err.message : String(err) });
+    return { resolved: false, cost: 0, requests: 1 };
+  }
+  const cost = users.length * prices.userRead;
+  await settle(ctx.db, hold.reservation, cost, { users: users.length });
+  for (const user of users) {
+    await upsertSource(ctx.db, {
+      kind: 'x_account',
+      externalId: user.id,
+      name: user.name,
+      handle: user.username,
+      url: `https://x.com/${user.username}`,
+      avatarUrl: user.profile_image_url ?? null,
+      bio: user.description ?? null,
+      meta: { metrics: user.public_metrics ?? {}, verified: user.verified ?? false },
+    });
+  }
+  // Accounts X did not return (suspended or deleted) keep their placeholder; nothing more to learn.
+  return { resolved: true, cost, requests: 1 };
 }
 
 /**
@@ -361,6 +498,72 @@ export async function backfillXList(
     if (posts.length === 0 || !pageToken) break;
   }
   return { fetched, added, cost };
+}
+
+/**
+ * One-off: fill a stretch of time the list endpoint can no longer reach (it serves only the newest
+ * ~800 posts) by reading each list member's own timeline for that window. Every page is checked
+ * against the X budget first; stops when the budget says no. Does not move the polling cursor.
+ */
+export async function backfillXWindow(
+  ctx: Ctx,
+  feed: Feed,
+  from: Date,
+  to: Date,
+): Promise<{ accounts: number; fetched: number; added: number; cost: number; denied?: BudgetDenied }> {
+  const config = readConfig(feed.config);
+  const prices = xPrices(ctx.env);
+  const cursor: Record<string, unknown> = { ...feed.cursor };
+  const { rows: members } = await ctx.db.query<{ external_id: string }>(
+    `select s.external_id from feed_sources fs join sources s on s.id = fs.source_id
+      where fs.feed_id = $1 and s.kind = 'x_account' and not s.muted and s.external_id ~ '^[0-9]+$'`,
+    [feed.id],
+  );
+  let fetched = 0;
+  let added = 0;
+  let cost = 0;
+  // Accounts this window already read in the last day (a run the budget stopped part way) are skipped.
+  const { rows: done } = await ctx.db.query<{ user: string }>(
+    `select distinct meta->>'user' as user from usage_ledger
+      where operation = 'user_posts_window' and status = 'settled' and feed_id = $1 and created_at > now() - interval '1 day'`,
+    [feed.id],
+  );
+  const skip = new Set(done.map((d) => d.user));
+  for (const { external_id } of members) {
+    if (skip.has(external_id)) continue;
+    let pageToken: string | undefined;
+    do {
+      const worstCase = 100 * prices.postRead * (config.expandQuotes ? 2 : 1);
+      const hold = await reserve(ctx.db, 'x', 'user_posts_window', worstCase, { feedId: feed.id }, { user: external_id }, ctx.now());
+      if (!hold.ok) return { accounts: members.length, fetched, added, cost, denied: hold };
+      let body: XListPostsResponse;
+      try {
+        body = await xGet<XListPostsResponse>(ctx, `/users/${external_id}/tweets`, {
+          max_results: '100',
+          start_time: from.toISOString(),
+          end_time: to.toISOString(),
+          'tweet.fields': 'created_at,author_id,conversation_id,referenced_tweets,entities,public_metrics,note_tweet,lang,attachments',
+          expansions: config.expandQuotes ? 'referenced_tweets.id,attachments.media_keys' : 'attachments.media_keys',
+          'media.fields': 'type,url,preview_image_url,alt_text',
+          pagination_token: pageToken,
+        });
+      } catch (err) {
+        await release(ctx.db, hold.reservation, 'request failed');
+        // A protected or suspended account: skip it, keep going.
+        if (err instanceof XApiError && (err.status === 401 || err.status === 403 || err.status === 404)) break;
+        throw err;
+      }
+      const posts = body.data ?? [];
+      const included = body.includes?.tweets ?? [];
+      const billable = (await countBillable(ctx, posts.map((p) => p.id))) + included.length;
+      await settle(ctx.db, hold.reservation, billable * prices.postRead, { returned: posts.length, included: included.length, billable });
+      cost += billable * prices.postRead;
+      fetched += posts.length;
+      added += await storePosts(ctx, feed, config, posts, included, cursor, body.includes?.media ?? []);
+      pageToken = posts.length > 0 ? body.meta?.next_token : undefined;
+    } while (pageToken);
+  }
+  return { accounts: members.length, fetched, added, cost };
 }
 
 async function storePosts(
