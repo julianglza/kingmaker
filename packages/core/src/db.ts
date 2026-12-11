@@ -1,5 +1,6 @@
 import { readdir, readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { SUPABASE_ROOT_CA } from './supabase-ca';
 
 export interface Queryable {
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<{ rows: T[] }>;
@@ -39,8 +40,17 @@ async function createPgDb(connectionString: string, sslCaFile?: string): Promise
   const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
   // Remote connections use TLS with the server certificate verified. Supabase signs with its own
   // CA, so its certificate file (dashboard: Database settings, SSL configuration) must be supplied.
-  const ssl = local ? undefined : sslCaFile ? { ca: await readFile(sslCaFile, 'utf8') } : true;
-  const pool = new pg.Pool({ connectionString, max: 5, ssl });
+  const ssl = local
+    ? undefined
+    : sslCaFile
+      ? { ca: await readFile(sslCaFile, 'utf8') }
+      : host.endsWith('.supabase.com') || host.endsWith('.supabase.co')
+        ? { ca: SUPABASE_ROOT_CA }
+        : true;
+  // DATABASE_POOL_MAX: connections this process may hold. Hosted, many copies of the app run at once,
+  // so each keeps few (and the database URL should be Supabase's transaction pooler, port 6543).
+  const max = Math.max(1, Math.min(20, Number(process.env.DATABASE_POOL_MAX) || 5));
+  const pool = new pg.Pool({ connectionString, max, ssl, idleTimeoutMillis: 10_000 });
   return {
     query: (text, params) => pool.query(text, params as unknown[]) as never,
     exec: async (sql) => {

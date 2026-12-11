@@ -194,6 +194,82 @@ export async function charge(
   return null;
 }
 
+/**
+ * The totals a quick charge checks against: read from the database at most every 30 seconds per
+ * process, plus what this process has charged since. Keyed by connection, so tests stay apart.
+ */
+interface Totals {
+  at: number;
+  dayStart: number;
+  budget: BudgetRow | null;
+  daily: number;
+  cycle: number;
+  added: number;
+}
+const TOTALS_MS = 30_000;
+const totals = new WeakMap<object, Map<Provider, Promise<Totals>>>();
+
+async function currentTotals(db: Queryable, provider: Provider, now: Date): Promise<Totals> {
+  let byProvider = totals.get(db);
+  if (!byProvider) totals.set(db, (byProvider = new Map()));
+  const known = byProvider.get(provider);
+  if (known) {
+    const t = await known;
+    const dayStart = periodBounds(now, t.budget?.cycle_start_day ?? 1).dayStart.getTime();
+    if (now.getTime() - t.at < TOTALS_MS && t.dayStart === dayStart) return t;
+  }
+  const fresh = (async (): Promise<Totals> => {
+    const { rows } = await db.query<BudgetRow>(`select ${BUDGET_COLUMNS} from budgets where provider = $1`, [provider]);
+    const budget = rows[0] ?? null;
+    const bounds = periodBounds(now, budget?.cycle_start_day ?? 1);
+    const used = budget ? await spent(db, provider, bounds.dayStart, bounds.cycleStart) : { daily: 0, cycle: 0 };
+    return { at: now.getTime(), dayStart: bounds.dayStart.getTime(), budget, daily: used.daily, cycle: used.cycle, added: 0 };
+  })();
+  byProvider.set(provider, fresh);
+  try {
+    return await fresh;
+  } catch (err) {
+    byProvider.delete(provider);
+    throw err;
+  }
+}
+
+/**
+ * `charge` for small, frequent, fixed-price calls (CoinGecko credits): one insert and no lock, so
+ * many calls can run at once instead of queueing behind each other. The limits are checked against
+ * totals at most 30 seconds old, so several processes together can overshoot by what they spend in
+ * those 30 seconds; fine for credits, not for anything costly (use `reserve` for those).
+ */
+export async function chargeQuick(
+  db: Queryable,
+  provider: Provider,
+  operation: string,
+  cost: number,
+  refs: LedgerRefs = {},
+  meta: Record<string, unknown> = {},
+  now: Date = new Date(),
+): Promise<BudgetDenied | null> {
+  const t = await currentTotals(db, provider, now);
+  const budget = t.budget;
+  if (!budget || !budget.enabled) {
+    return { ok: false, provider, reason: budget ? 'disabled' : 'unconfigured', spent: 0, limit: 0, resetsAt: periodBounds(now, 1).nextDay };
+  }
+  const bounds = periodBounds(now, budget.cycle_start_day);
+  if (t.cycle + t.added + cost > budget.monthly_limit + EPSILON) {
+    return { ok: false, provider, reason: 'monthly', spent: t.cycle + t.added, limit: budget.monthly_limit, resetsAt: bounds.nextCycle };
+  }
+  if (t.daily + t.added + cost > budget.daily_limit + EPSILON) {
+    return { ok: false, provider, reason: 'daily', spent: t.daily + t.added, limit: budget.daily_limit, resetsAt: bounds.nextDay };
+  }
+  t.added += cost;
+  await db.query(
+    `insert into usage_ledger (provider, operation, status, estimated_cost, cost, feed_id, run_id, item_id, meta, created_at, settled_at)
+     values ($1, $2, 'settled', $3, $3, $4, $5, $6, $7::jsonb, $8, $8)`,
+    [provider, operation, cost, refs.feedId ?? null, refs.runId ?? null, refs.itemId ?? null, JSON.stringify(meta), now.toISOString()],
+  );
+  return null;
+}
+
 export class BudgetExceededError extends Error {
   constructor(public denied: BudgetDenied) {
     super(`${denied.provider} budget reached (${denied.reason}): ${denied.spent} of ${denied.limit}`);
@@ -255,5 +331,7 @@ export async function setBudget(
     ],
   );
   if (rows.length === 0) throw new Error(`No budget row for provider "${provider}"`);
+  // New limits apply at once to quick charges in this process.
+  totals.get(db)?.delete(provider);
   await db.query(`update feeds set next_poll_at = $1 where last_error like 'budget:%'`, [now.toISOString()]);
 }
