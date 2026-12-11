@@ -79,35 +79,56 @@ export function RemoveFeed({ id, name }: { id: string; name: string }) {
 
 const KINDS = [
   { value: "youtube", label: "Show" },
+  { value: "x_list", label: "X list" },
   { value: "rss", label: "Newsletter" },
 ];
 
-/** Add a YouTube channel or an RSS feed. Problems are shown under the field. */
+const UPLOADS = [
+  { value: "lives", label: "Lives" },
+  { value: "videos", label: "Videos" },
+  { value: "all", label: "All uploads" },
+];
+
+const PLACEHOLDER: Record<string, string> = {
+  youtube: "@handle, channel address or id",
+  x_list: "https://x.com/i/lists/…",
+  rss: "https://example.com/feed",
+};
+
+const MISSING: Record<string, string> = { youtube: "Enter a channel", x_list: "Enter a list address", rss: "Enter a feed address" };
+
+/**
+ * Add a show (a YouTube channel's lives, videos or every upload), an X list or a newsletter's RSS
+ * feed. Problems are shown under the field.
+ */
 export function AddFeed() {
   const [kind, setKind] = useState("youtube");
+  const [uploads, setUploads] = useState("lives");
   const [value, setValue] = useState("");
+  const [name, setName] = useState("");
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, start] = useTransition();
 
   function submit() {
     const input = value.trim();
     if (!input) {
-      setNote({ ok: false, text: kind === "youtube" ? "Enter a channel" : "Enter a feed address" });
+      setNote({ ok: false, text: MISSING[kind] ?? "Enter an address" });
       return;
     }
     setNote(null);
     start(async () => {
-      const result = await createFeed(kind, input);
+      const result = await createFeed(kind, input, { uploads: kind === "youtube" ? uploads : undefined, name: kind === "x_list" ? name : undefined });
       if (result.ok) {
         setValue("");
-        setNote({ ok: true, text: `Added ${result.name}` });
+        setName("");
+        setNote({ ok: true, text: `Added ${result.name}${kind === "x_list" ? ". Its posts are paid for per post read." : ""}` });
       } else setNote({ ok: false, text: result.error });
     });
   }
 
   return (
     <div className="px-3.5 py-3">
-      {/* The field belongs to this form by id, so the Show / Newsletter buttons never submit it. */}
+      {/* The fields belong to this form by id, so the kind buttons never submit it. */}
       <form
         id="add-feed"
         onSubmit={(e) => {
@@ -125,6 +146,18 @@ export function AddFeed() {
             setNote(null);
           }}
         />
+        {kind === "youtube" ? <Segmented size="sm" options={UPLOADS} value={uploads} onChange={setUploads} /> : null}
+        {kind === "x_list" ? (
+          <input
+            form="add-feed"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            aria-label="List name"
+            placeholder="Name, like Crypto Research"
+            maxLength={60}
+            className="tap h-8 w-[200px] rounded-lg border border-line bg-bg px-2.5 text-[12.5px] outline-none placeholder:text-faint focus:border-line-strong"
+          />
+        ) : null}
         <input
           form="add-feed"
           value={value}
@@ -132,9 +165,9 @@ export function AddFeed() {
             setValue(e.target.value);
             if (note) setNote(null);
           }}
-          aria-label={kind === "youtube" ? "YouTube channel" : "Feed address"}
+          aria-label={kind === "youtube" ? "YouTube channel" : kind === "x_list" ? "X list address" : "Feed address"}
           aria-invalid={note && !note.ok ? true : undefined}
-          placeholder={kind === "youtube" ? "@handle, channel address or id" : "https://example.com/feed"}
+          placeholder={PLACEHOLDER[kind]}
           spellCheck={false}
           autoCapitalize="none"
           autoCorrect="off"

@@ -1,5 +1,6 @@
 import { getDb, query } from "@/lib/db";
 import { contextFor, questionParam, replay, runResearch, type AssistantContent, type UserContent } from "@/lib/research-run";
+import { researchBlocked } from "@/lib/ai-limits";
 import { ownerOf, writer } from "@/lib/viewer";
 
 /** A conversation is replayed whole on every question; past this many it is time for a new one. */
@@ -22,6 +23,9 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { question?: string; threadId?: string } | null;
   const question = typeof body?.question === "string" ? body.question.trim().slice(0, 8000) : "";
   if (!question) return Response.json({ error: "Ask a question." }, { status: 400 });
+  // Members' questions are capped per day, and together they keep to a share of the Claude budget.
+  const blocked = await researchBlocked(v);
+  if (blocked) return Response.json({ error: blocked }, { status: 429 });
 
   let threadId = typeof body?.threadId === "string" && UUID.test(body.threadId) ? body.threadId : null;
   let history: ReturnType<typeof replay> = [];

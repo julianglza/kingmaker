@@ -12,6 +12,8 @@ export interface FeedItem {
   headline: string | null;
   leverage: number | null;
   calledAt: string;
+  /** The time was placed from a recap of the live it was said in, not read from the live itself. */
+  timeEstimated: boolean;
   entry: number | null;
   wants: number | null;
   now: number | null;

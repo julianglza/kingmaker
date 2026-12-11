@@ -33,7 +33,7 @@ function NewsletterLogo({ size = 13 }: { size?: number }) {
   );
 }
 
-const PLATFORM_NAME: Record<string, string> = { x: "X", youtube: "YouTube", hyperliquid: "Hyperliquid", rss: "the newsletter" };
+const PLATFORM_NAME: Record<string, string> = { x: "X", youtube: "YouTube", hyperliquid: "Hyperliquid", rss: "the newsletter", podcast: "the podcast", email: "the newsletter" };
 
 /** The mark of where an item was published. */
 export function PlatformLogo({ platform, size = 13 }: { platform?: string; size?: number }) {

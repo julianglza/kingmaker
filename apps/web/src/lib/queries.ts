@@ -1,6 +1,7 @@
 import "server-only";
 import { query } from "./db";
 import type { XEntities } from "./types";
+import { hiddenSources, shown } from "./visibility";
 
 export interface SignalRow {
   id: string;
@@ -32,6 +33,7 @@ export interface SignalRow {
   pair_with: string | null;
   timestamp_seconds: number | null;
   preexisting: boolean | null;
+  time_estimated: boolean | null;
   unscored_reason: string | null;
   decided_by: string | null;
   asset_id: string | null;
@@ -70,6 +72,7 @@ const SIGNAL_SELECT = `
          s.realized_pnl_usd::float8 as realized_pnl_usd, s.resolved_at, s.conviction, s.importance, s.asset_text,
          (s.asset_hint->>'timestampSeconds')::float8 as timestamp_seconds,
          (s.asset_hint->>'preexisting')::boolean as preexisting,
+         (s.asset_hint->>'timeEstimated')::boolean as time_estimated,
          s.asset_hint->>'pairWith' as pair_with,
          s.asset_hint->>'unscoredReason' as unscored_reason, s.asset_hint->>'decidedBy' as decided_by,
          a.id as asset_id, a.symbol, a.name as asset_name, a.image_url, a.coingecko_id, a.asset_class,
@@ -98,10 +101,14 @@ export async function feed(opts: { filter?: FeedFilter; asset?: string; source?:
     if (ids.length === 0) return [];
     return query<SignalRow>(`${SIGNAL_SELECT} where s.id = any($1::uuid[])`, [ids]);
   }
-  // Muting hides a source, or a guest speaking on a show, from every feed except its own page.
+  // Muting hides a source, or a guest speaking on a show, from every feed except its own page; so
+  // does the viewer hiding it, or the whole group it comes from, for themselves.
   const where = ["s.status = 'active'"];
-  if (!opts.source) where.push("not src.muted and not coalesce(p.muted, false)");
   const params: unknown[] = [];
+  if (!opts.source) {
+    params.push(await hiddenSources());
+    where.push(shown(params.length));
+  }
   const filter = opts.filter ?? "all";
   if (filter === "calls") where.push("s.type = 'call'");
   if (filter === "takes") where.push("s.type = 'take'");

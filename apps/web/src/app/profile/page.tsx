@@ -3,9 +3,10 @@ import { Suspense } from "react";
 import { SignInCard } from "@/components/account/gate";
 import { Skeleton } from "@/components/ui";
 import { signInMethods, userWallets } from "@/lib/account";
-import { canSave, ownerOf, viewer } from "@/lib/viewer";
+import { canPreview, canSave, isAdmin, ownerOf, viewer } from "@/lib/viewer";
 import { AccountActions, Hero, SignIn, type HeroData } from "./parts";
 import { Portfolio } from "./portfolio";
+import { ViewSwitch } from "./view-switch";
 
 export const metadata = { title: "Profile" };
 
@@ -34,10 +35,24 @@ async function Body() {
   return (
     <div className="flex flex-col gap-3">
       <Hero me={hero} />
+      {canPreview(v) ? <ViewSwitch previewing={v.previewing} /> : null}
       {canSave(v) ? <Portfolio wallets={wallets} editable /> : null}
       {v.kind === "user" ? <SignIn methods={methods} /> : null}
       {v.kind === "user" ? <AccountActions handle={v.profile.handle} /> : null}
     </div>
+  );
+}
+
+/** On phones the profile is the way to Settings, which only the admin has for now. */
+async function SettingsLink() {
+  if (!isAdmin(await viewer())) return null;
+  return (
+    <Link href="/settings" className="tap flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
+      Settings
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M6 3.5L10.5 8 6 12.5" />
+      </svg>
+    </Link>
   );
 }
 
@@ -46,12 +61,9 @@ export default function ProfilePage() {
     <div className="mx-auto max-w-[720px] pt-2">
       <header className="mb-4 flex items-center justify-between">
         <h1 className="text-[20px] font-semibold tracking-[-0.02em]">Profile</h1>
-        <Link href="/settings" className="tap flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
-          Settings
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M6 3.5L10.5 8 6 12.5" />
-          </svg>
-        </Link>
+        <Suspense fallback={null}>
+          <SettingsLink />
+        </Suspense>
       </header>
       <Suspense
         fallback={

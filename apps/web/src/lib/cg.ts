@@ -1,20 +1,28 @@
 import "server-only";
 import { cacheLife } from "next/cache";
-import { charge } from "@app/core";
+import { chargeQuick } from "@app/core";
 import { getDb } from "./db";
 
 const BASE = "https://pro-api.coingecko.com/api/v3";
+
+let blockedUntil = 0;
 
 /** One CoinGecko request, counted against the same credit budget the worker uses. */
 export async function cg<T>(operation: string, path: string, params: Record<string, string> = {}): Promise<T | null> {
   const key = process.env.COINGECKO_API_KEY;
   if (!key) return null;
-  const denied = await charge(await getDb(), "coingecko", operation, 1, {}, { path, from: "web" });
-  if (denied) return null;
+  // Once the budget has said no, stop asking CoinGecko for a minute rather than spend uncounted credits.
+  if (Date.now() < blockedUntil) return null;
   const url = new URL(BASE + path);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  const res = await fetch(url, { headers: { "x-cg-pro-api-key": key, accept: "application/json" } });
-  if (!res.ok) return null;
+  // The credit is counted while the request is in flight rather than before it, so a page waits for
+  // one round trip instead of two. Over the limit, the answer is thrown away: one credit at most.
+  const [denied, res] = await Promise.all([
+    getDb().then((db) => chargeQuick(db, "coingecko", operation, 1, {}, { path, from: "web" })),
+    fetch(url, { headers: { "x-cg-pro-api-key": key, accept: "application/json" } }).catch(() => null),
+  ]);
+  if (denied) blockedUntil = Date.now() + 60_000;
+  if (denied || !res?.ok) return null;
   return (await res.json()) as T;
 }
 
@@ -32,19 +40,45 @@ export interface Market {
   sparkline_in_7d?: { price: number[] };
 }
 
-/** Live price, 24h and 7d change and a 7-day sparkline for up to 250 coins. Cached for a few minutes. */
+/**
+ * Live price, 24h and 7d change and a 7-day sparkline for up to 250 coins. CoinGecko's markets list
+ * (sparkline, 7d, rank, volume) only moves about once a minute, while its simple price moves every
+ * 10 to 30 seconds: the list is read each minute and the price and 24h change laid over it are read
+ * every ten seconds at most, so every price on screen is within one of CoinGecko's own updates.
+ */
 export async function markets(ids: string[]): Promise<Market[]> {
+  const unique = [...new Set(ids)].sort().slice(0, 250);
+  if (unique.length === 0) return [];
+  const [list, spot] = await Promise.all([marketList(unique), spotPrices(unique)]);
+  return list.map((m) => {
+    const now = spot[m.id];
+    return now?.usd ? { ...m, current_price: now.usd, price_change_percentage_24h: now.usd_24h_change ?? m.price_change_percentage_24h } : m;
+  });
+}
+
+async function marketList(ids: string[]): Promise<Market[]> {
   "use cache";
-  cacheLife({ stale: 30, revalidate: 30, expire: 300 });
-  if (ids.length === 0) return [];
   const data = await cg<Market[]>("markets", "/coins/markets", {
     vs_currency: "usd",
-    ids: [...new Set(ids)].sort().slice(0, 250).join(","),
+    ids: ids.join(","),
     sparkline: "true",
     price_change_percentage: "7d",
     per_page: "250",
   });
-  return data ?? [];
+  cacheLife(Array.isArray(data) ? { stale: 30, revalidate: 60, expire: 600 } : FAILED);
+  return Array.isArray(data) ? data : [];
+}
+
+async function spotPrices(ids: string[]): Promise<Record<string, { usd?: number; usd_24h_change?: number }>> {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 10, expire: 300 });
+  const data = await cg<Record<string, { usd?: number; usd_24h_change?: number }>>("prices", "/simple/price", {
+    ids: ids.join(","),
+    vs_currencies: "usd",
+    include_24hr_change: "true",
+    precision: "full",
+  });
+  return data ?? {};
 }
 
 export interface Candle {
@@ -55,19 +89,33 @@ export interface Candle {
 /** Price history for a chart. Hourly for up to 90 days, daily beyond. */
 export async function history(id: string, days: number): Promise<Candle[]> {
   "use cache";
-  cacheLife("minutes");
   const data = await cg<{ prices?: [number, number][] }>("chart", `/coins/${id}/market_chart`, {
     vs_currency: "usd",
     days: String(days),
   });
+  cacheLife(data?.prices ? seriesLife(days) : FAILED);
   return (data?.prices ?? []).map(([t, v]) => ({ time: Math.floor(t / 1000), value: v }));
 }
+
+/**
+ * How long a price series stays good. It only gains a point at CoinGecko's own step (5 minutes for
+ * a day, hourly to 90 days, daily beyond) and every chart ends at the live price anyway, so it is
+ * kept that long: fewer credits, and a page rarely waits on a cold series.
+ */
+function seriesLife(days: number) {
+  if (days <= 1) return { stale: 60, revalidate: 300, expire: 6 * 3600 };
+  if (days <= 90) return { stale: 300, revalidate: 1800, expire: 86400 };
+  return { stale: 300, revalidate: 6 * 3600, expire: 2 * 86400 };
+}
+
+/** A request that failed (or was refused by the budget) is tried again soon, not kept. */
+const FAILED = { stale: 30, revalidate: 30, expire: 60 };
 
 /** Total crypto market cap over time, for takes about the market as a whole. Same cadence as `history`. */
 export async function marketCapHistory(days: number): Promise<Candle[]> {
   "use cache";
-  cacheLife("minutes");
   const data = await cg<{ market_cap_chart?: { market_cap?: [number, number][] } }>("global_chart", "/global/market_cap_chart", { days: String(days) });
+  cacheLife(data?.market_cap_chart?.market_cap ? seriesLife(days) : FAILED);
   return (data?.market_cap_chart?.market_cap ?? []).map(([t, v]) => ({ time: Math.floor(t / 1000), value: v }));
 }
 
@@ -229,12 +277,13 @@ export interface Candlestick {
 /** OHLC candles: 30-minute for 1 day, hourly up to 90 days, daily up to 180, 4-day beyond. */
 export async function ohlc(id: string, days: number): Promise<Candlestick[]> {
   "use cache";
-  cacheLife("minutes");
   const allowed = [1, 7, 14, 30, 90, 180, 365].find((d) => d >= days) ?? 365;
   const params: Record<string, string> = { vs_currency: "usd", days: String(allowed) };
   if (allowed >= 7 && allowed <= 30) params.interval = "hourly";
   else if (allowed === 90 || allowed === 180) params.interval = "daily";
   const data = await cg<[number, number, number, number, number][]>("ohlc", `/coins/${id}/ohlc`, params);
+  // A day of 30-minute candles gains one every half hour; longer ranges, hourly or daily.
+  cacheLife(Array.isArray(data) ? (allowed <= 1 ? { stale: 60, revalidate: 120, expire: 6 * 3600 } : seriesLife(allowed)) : FAILED);
   return (data ?? []).map(([t, open, high, low, close]) => ({ time: Math.floor(t / 1000), open, high, low, close }));
 }
 

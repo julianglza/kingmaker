@@ -163,8 +163,7 @@ export function Holdings({ initial, hasWallet, canSave }: { initial: HoldingsBri
 
   useEffect(() => {
     if (!hasWallet || !canSave) return;
-    // Fresh enough: written in the last half hour.
-    if (initial && Date.now() - new Date(initial.generatedAt).getTime() < 30 * 60_000) return;
+    // Every visit re-reads the wallets; the notes themselves are written once a day.
     let live = true;
     setWriting(true);
     fetch("/api/brief/holdings", { method: "POST" })
@@ -175,7 +174,7 @@ export function Holdings({ initial, hasWallet, canSave }: { initial: HoldingsBri
         // An empty wallet: say nothing.
         if (body.status === "none") setBrief(null);
         else if (body.brief) setBrief(body.brief);
-        if (body.status === "budget_blocked") setNote("The Claude budget is used up, so this is the last one written.");
+        if (body.status === "budget_blocked") setNote("The Claude budget is used up for today, so today's notes on your holdings come tomorrow.");
       })
       .catch((err) => live && setNote(err instanceof Error ? err.message : "Couldn't read your holdings."))
       .finally(() => live && setWriting(false));
@@ -233,7 +232,7 @@ export function Holdings({ initial, hasWallet, canSave }: { initial: HoldingsBri
                   <span className="num text-faint">{Math.round(r.share * 100)}%</span>
                   <span className="num ml-auto text-muted">{compactUsd(r.valueUsd)}</span>
                 </p>
-                <p className={`mt-1 text-[12px] leading-[1.45] ${r.note ? "text-muted" : "text-faint"}`}>{r.note || `Nothing in your feed on it · ${r.chain.split(",").map((c) => CHAIN[c] ?? c).join(", ")}`}</p>
+                <p className={`mt-1 text-[12px] leading-[1.45] ${r.note ? "text-muted" : "text-faint"}`}>{r.note || (brief.added?.includes(r.key) ? "New since today's notes · covered in tomorrow's brief" : `Nothing in your feed on it · ${r.chain.split(",").map((c) => CHAIN[c] ?? c).join(", ")}`)}</p>
                 {r.news.map((n) => (
                   <a key={n.url} href={n.url} target="_blank" rel="noopener noreferrer" className="mt-1 block text-[11.5px] text-faint underline decoration-line-strong underline-offset-2 hover:text-fg">{n.title}</a>
                 ))}

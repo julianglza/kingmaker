@@ -30,19 +30,37 @@ async function nextDue(): Promise<string | null> {
   return rows[0]?.next ? new Date(rows[0].next).toISOString() : null;
 }
 
+/** When a refresh was asked of the worker and not yet taken, if one was. */
+async function requested(): Promise<string | null> {
+  const { rows } = await (await getDb()).query<{ value: { at?: string } }>("select value from app_settings where key = 'refresh_request'");
+  return rows[0] ? (rows[0].value?.at ?? new Date().toISOString()) : null;
+}
+
+/** What the button shows while a run is starting. */
+const startingState = (at: string): State => ({ status: "running", step: "sources", startedAt: at, updatedAt: new Date().toISOString(), totals: { posts: 0, episodes: 0, trades: 0, read: 0, signals: 0, calls: 0, priced: 0, xCost: 0, claudeCost: 0 }, notes: [], starting: true });
+
 const running = (state: State | null) => state?.status === "running" && Date.now() - new Date(state.updatedAt).getTime() < STALE_MS;
 
-/** The repository root: where the worker's command line lives. */
+/**
+ * Hosted, the app cannot start the worker itself: an always-on worker (`npm run worker`) runs
+ * beside it, and the app only leaves it a request. Set REFRESH_RUNNER=worker there.
+ */
+const viaWorker = () => process.env.REFRESH_RUNNER === "worker";
+
+/** The repository root: where the worker's command line lives. Only looked for when running locally. */
 function root(): string | null {
-  for (const dir of [process.cwd(), path.resolve(process.cwd(), ".."), path.resolve(process.cwd(), "../..")]) {
-    if (existsSync(path.join(dir, "apps/worker/src/cli.ts"))) return dir;
+  const cwd = /* turbopackIgnore: true */ process.cwd();
+  for (const dir of [cwd, path.resolve(/* turbopackIgnore: true */ cwd, ".."), path.resolve(/* turbopackIgnore: true */ cwd, "../..")]) {
+    if (existsSync(path.join(/* turbopackIgnore: true */ dir, "apps/worker/src/cli.ts"))) return dir;
   }
   return null;
 }
 
 /** Where the last refresh stands, whether automatic refresh is on, and when a feed is next due. */
 export async function GET() {
-  const [state, auto, next, v] = await Promise.all([read(), readAuto(), nextDue(), viewer()]);
+  const [stored, auto, next, v, asked] = await Promise.all([read(), readAuto(), nextDue(), viewer(), viaWorker() ? requested() : Promise.resolve(null)]);
+  // A refresh asked for but not yet picked up by the worker already counts as running.
+  const state = asked && !running(stored) ? startingState(asked) : stored;
   // Fetching spends on paid APIs, so only the admin's app starts it; everyone sees the result.
   return Response.json({ state, running: running(state), auto, nextDue: next, canRefresh: isAdmin(v) });
 }
@@ -71,6 +89,16 @@ export async function POST(request: Request) {
   const state = await read();
   if (running(state)) return Response.json({ state, running: true });
   const due = body.due === true;
+  if (viaWorker()) {
+    // The worker keeps to each source's schedule on its own; the app only passes on a request by hand.
+    if (due) return Response.json({ state, running: false, skipped: "worker", nextDue: await nextDue() });
+    await (await getDb()).query(
+      `insert into app_settings (key, value, updated_at) values ('refresh_request', $1::jsonb, now())
+       on conflict (key) do update set value = excluded.value, updated_at = now()`,
+      [JSON.stringify({ at: new Date().toISOString() })],
+    );
+    return Response.json({ state: startingState(new Date().toISOString()), running: true });
+  }
   if (due) {
     if (!(await readAuto())) return Response.json({ state, running: false, skipped: "off" });
     const next = await nextDue();

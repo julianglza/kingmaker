@@ -166,7 +166,21 @@ function IconButton({ label, onClick, children, active }: { label: string; onCli
   );
 }
 
-export function Chat({ suggestions, canAsk, mode, setMode }: { suggestions: string[]; canAsk: boolean; mode: Mode; setMode: (m: Mode) => void }) {
+export function Chat({
+  suggestions,
+  canAsk,
+  mode,
+  setMode,
+  allowance = null,
+}: {
+  suggestions: string[];
+  canAsk: boolean;
+  mode: Mode;
+  setMode: (m: Mode) => void;
+  allowance?: { left: number; limit: number } | null;
+}) {
+  // Counted down as questions are asked; the server holds the real count and refuses past it.
+  const [left, setLeft] = useState(allowance?.left ?? null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [threads, setThreads] = useState<Thread[] | null>(null);
@@ -286,7 +300,9 @@ export function Chat({ suggestions, canAsk, mode, setMode }: { suggestions: stri
           signal: controller.signal,
         });
         if (res.status === 401) openSignIn("Sign in to ask questions.");
+        if (res.status === 429) setLeft((n) => (n === null ? n : 0));
         if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "The request failed.");
+        setLeft((n) => (n === null ? n : Math.max(0, n - 1)));
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
@@ -529,6 +545,11 @@ export function Chat({ suggestions, canAsk, mode, setMode }: { suggestions: stri
             </button>
           )}
         </form>
+        {left !== null && allowance ? (
+          <p className={`mt-1.5 px-1 text-[11px] ${left === 0 ? "text-down" : "text-faint"}`}>
+            {left === 0 ? "No questions left today. More open at midnight UTC." : `${left} of ${allowance.limit} questions left today`}
+          </p>
+        ) : null}
       </div>
     </section>
   );

@@ -199,6 +199,8 @@ export interface StoryView {
   /** One sentence for the card; the note carries the detail in the panel. */
   card: string;
   asset: { symbol: string; image: string | null; coin: string | null } | null;
+  /** The reader holds this story's coin in a saved wallet. */
+  held?: boolean;
   change24h: number | null;
   spark: number[] | null;
   longs: FeedItem[];
@@ -217,6 +219,15 @@ function KindMark({ kind, lean }: { kind: StoryView["kind"]; lean: "long" | "sho
     <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-muted">
       <StoryKindIcon kind={kind} lean={lean} />
       {label}
+    </span>
+  );
+}
+
+/** A coin the reader holds: a small quiet tag, so the shared brief points at their own positions. */
+function HeldMark() {
+  return (
+    <span title="You hold this in a saved wallet" className="rounded-full bg-accent-soft px-1.5 py-px text-[10.5px] font-medium text-accent">
+      You hold
     </span>
   );
 }
@@ -271,6 +282,7 @@ function StoryCard({ s, index, open, dimmed, onToggle }: { s: StoryView; index: 
               <AssetIcon src={s.asset.image} symbol={s.asset.symbol} size={14} />
               <span className="font-medium">{s.asset.symbol}</span>
               {s.change24h !== null ? <span className={`num ${tone(s.change24h)}`}>{pct(s.change24h)}</span> : null}
+              {s.held ? <HeldMark /> : null}
             </span>
           ) : null}
           {/* The hint that a card opens: turns over when it does, and nudges on hover. */}

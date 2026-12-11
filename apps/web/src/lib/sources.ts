@@ -1,5 +1,7 @@
 import "server-only";
+import { cache } from "react";
 import { getDb, query } from "./db";
+import { myHidden } from "./visibility";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const USER_AGENT = "Mozilla/5.0 (compatible; feed-reader/1.0)";
@@ -147,6 +149,250 @@ export async function setSourceMuted(id: string, muted: boolean): Promise<boolea
 
 // ── Feeds ────────────────────────────────────────────────────────────────────
 
+/** An account as the Sources page manages it: who it is, how active it is, and whether it is on. */
+export interface ManagedAccount {
+  id: string;
+  kind: SourceRow["kind"];
+  name: string;
+  handle: string | null;
+  avatar: string | null;
+  muted: boolean;
+  /** Posts, episodes or trades stored from it. */
+  items: number;
+  signals: number;
+  calls: number;
+  /** When it last posted (or traded), whether or not that produced a signal. */
+  lastItemAt: string | null;
+}
+
+export interface ManagedFeed extends FeedRow {
+  /** For a show's feeds: which part of the channel it follows. */
+  label: string;
+  accounts: ManagedAccount[];
+}
+
+/** A show with the feeds it is read from and the guests heard on it. */
+export interface ManagedShow {
+  /** The show's source id, or the feed's id while the feed has not been read yet. */
+  key: string;
+  show: ManagedAccount | null;
+  name: string;
+  feeds: ManagedFeed[];
+  guests: ManagedAccount[];
+}
+
+/** A newsletter that asked the inbox to confirm a subscription. */
+export interface PendingConfirmation {
+  id: string;
+  newsletter: string;
+  subject: string | null;
+  link: string;
+  /** Shown beside the button, so the admin sees where the link goes before opening it. */
+  host: string;
+  receivedAt: string;
+}
+
+export interface SourceManager {
+  lists: ManagedFeed[];
+  shows: ManagedShow[];
+  traders: ManagedFeed[];
+  /** RSS feeds. */
+  newsletters: ManagedFeed[];
+  /** Newsletter inboxes, with every newsletter that writes to them. */
+  inboxes: ManagedFeed[];
+  confirmations: PendingConfirmation[];
+}
+
+/** What part of a channel a show feed follows, from its reference and config. */
+function feedLabel(kind: string, ref: string, config: Record<string, unknown>): string {
+  if (kind === "podcast") return "Podcast";
+  if (kind !== "youtube") return "";
+  const base = /^UULV/.test(ref) ? "Lives" : /^UULF/.test(ref) ? "Videos" : "All uploads";
+  return typeof config.titleInclude === "string" && config.titleInclude ? `${base} · ${config.titleInclude}` : base;
+}
+
+/**
+ * Every feed with the accounts it brings in, for switching either off. An account in two lists
+ * appears under both, and switching it off in one switches it off everywhere: a muted account is
+ * hidden from the whole app and its posts are no longer read.
+ */
+/** Worked out once per request: the Manage and Your sources views both read it. */
+export const sourceManager = cache(async (): Promise<SourceManager> => {
+  const [feeds, configs, accounts, guests, confirmations] = await Promise.all([
+    feedList(),
+    query<{ id: string; config: Record<string, unknown> }>(`select id, config from feeds`),
+    query<RawAccount & { feed_id: string }>(
+      `${ACCOUNT_STATS}
+       select fs.feed_id, a.* from feed_sources fs join accounts a on a.id = fs.source_id`,
+    ),
+    query<RawAccount & { show_id: string }>(
+      `${ACCOUNT_STATS}
+       select distinct on (g.source_id, a.id) g.source_id as show_id, a.*
+         from signals g join accounts a on a.id = g.speaker_source_id
+        where g.status = 'active' and a.kind = 'person'`,
+    ),
+    pendingConfirmations(),
+  ]);
+  const config = new Map(configs.map((c) => [c.id, c.config ?? {}]));
+  const byFeed = new Map<string, ManagedAccount[]>();
+  for (const a of accounts) byFeed.set(a.feed_id, [...(byFeed.get(a.feed_id) ?? []), account(a)]);
+  const order = (list: ManagedAccount[]) =>
+    list.sort((x, y) => y.signals - x.signals || (y.lastItemAt ?? "").localeCompare(x.lastItemAt ?? "") || x.name.localeCompare(y.name));
+  const managed: ManagedFeed[] = feeds.map((f) => ({ ...f, label: feedLabel(f.kind, f.ref, config.get(f.id) ?? {}), accounts: order(byFeed.get(f.id) ?? []) }));
+
+  const shows = new Map<string, ManagedShow>();
+  for (const f of managed.filter((m) => m.kind === "youtube" || m.kind === "podcast")) {
+    const show = f.accounts.find((a) => a.kind === "show") ?? null;
+    const key = show?.id ?? f.id;
+    const entry = shows.get(key) ?? { key, show, name: show?.name ?? f.name, feeds: [], guests: [] };
+    entry.feeds.push(f);
+    shows.set(key, entry);
+  }
+  for (const g of guests) shows.get(g.show_id)?.guests.push(account(g));
+  for (const s of shows.values()) order(s.guests);
+
+  return {
+    lists: managed.filter((f) => f.kind === "x_list"),
+    shows: [...shows.values()].sort((a, b) => Number(b.feeds.some((f) => f.enabled)) - Number(a.feeds.some((f) => f.enabled)) || a.name.localeCompare(b.name)),
+    traders: managed.filter((f) => f.kind === "hyperdash"),
+    newsletters: managed.filter((f) => f.kind === "rss"),
+    inboxes: managed.filter((f) => f.kind === "email"),
+    confirmations,
+  };
+});
+
+// ── What one person sees ─────────────────────────────────────────────────────
+
+export interface MyAccount extends ManagedAccount {
+  /** Hidden by this person on its own. */
+  hidden: boolean;
+}
+
+/** A group of sources a person can hide at once: an X list, the tracked traders, the newsletter inbox. */
+export interface MyGroup {
+  id: string;
+  kind: string;
+  name: string;
+  hidden: boolean;
+  accounts: MyAccount[];
+}
+
+export interface MyShow {
+  show: MyAccount;
+  /** Where the show is read from: Lives, Videos, Podcast. */
+  parts: string[];
+  guests: MyAccount[];
+}
+
+export interface MyCatalog {
+  lists: MyGroup[];
+  shows: MyShow[];
+  traders: MyGroup[];
+  newsletters: MyGroup[];
+}
+
+/**
+ * Everything one person can choose to see: every source the platform reads (switched-off feeds and
+ * muted sources are left out, since they are not read), with what this person has hidden.
+ */
+export async function myCatalog(owner: string | null): Promise<MyCatalog> {
+  const [data, mine] = await Promise.all([sourceManager(), myHidden(owner)]);
+  const account = (a: ManagedAccount): MyAccount => ({ ...a, hidden: mine.sources.has(a.id) });
+  const group = (f: ManagedFeed): MyGroup => ({
+    id: f.id,
+    kind: f.kind,
+    name: f.name,
+    hidden: mine.feeds.has(f.id),
+    accounts: f.accounts.filter((a) => !a.muted).map(account),
+  });
+  const read = (f: ManagedFeed) => f.enabled;
+  return {
+    lists: data.lists.filter(read).map(group),
+    shows: data.shows
+      .filter((s) => s.show && !s.show.muted && s.feeds.some(read))
+      .map((s) => ({ show: account(s.show!), parts: s.feeds.filter(read).map((f) => f.label), guests: s.guests.filter((g) => !g.muted).map(account) })),
+    traders: data.traders.filter(read).map(group),
+    newsletters: [...data.inboxes, ...data.newsletters].filter(read).map(group).filter((g) => g.accounts.length > 0),
+  };
+}
+
+/** Subscription confirmations from the last two weeks that the admin has not dealt with yet. */
+async function pendingConfirmations(): Promise<PendingConfirmation[]> {
+  const rows = await query<{ id: string; newsletter: string; title: string | null; link: string; published_at: string }>(
+    `select i.id, s.name as newsletter, i.title, i.raw->>'confirmLink' as link, i.published_at
+       from items i join sources s on s.id = i.source_id
+      where i.platform = 'email' and i.raw ? 'confirmLink' and not (i.raw ? 'confirmDone')
+        and i.published_at > now() - interval '14 days'
+      order by i.published_at desc`,
+  );
+  return rows.flatMap((r) => {
+    let host: string;
+    try {
+      host = new URL(r.link).hostname;
+    } catch {
+      return [];
+    }
+    return [{ id: r.id, newsletter: r.newsletter, subject: r.title, link: r.link, host, receivedAt: new Date(r.published_at).toISOString() }];
+  });
+}
+
+/** Marks a subscription confirmation as dealt with, so it leaves the list. */
+export async function dismissConfirmation(id: string): Promise<boolean> {
+  if (!isUuid(id)) return false;
+  const res = await (await getDb()).query<{ id: string }>(
+    `update items set raw = raw || '{"confirmDone": true}'::jsonb where id = $1 and platform = 'email' returning id`,
+    [id],
+  );
+  return res.rows.length > 0;
+}
+
+interface RawAccount {
+  id: string;
+  kind: SourceRow["kind"];
+  name: string;
+  handle: string | null;
+  avatar_url: string | null;
+  muted: boolean;
+  items: number;
+  signals: number;
+  calls: number;
+  last_item_at: string | null;
+}
+
+/** Each source with its stored items and the signals credited to it (a guest's calls count for the guest). */
+const ACCOUNT_STATS = `
+  with item_counts as (
+         select source_id, count(*)::int as items, max(published_at) as last_item_at from items group by source_id
+       ),
+       signal_counts as (
+         select coalesce(speaker_source_id, source_id) as who, count(*)::int as signals,
+                count(*) filter (where type = 'call')::int as calls
+           from signals where status = 'active' group by 1
+       ),
+       accounts as (
+         select src.id, src.kind, src.name, src.handle, src.avatar_url, src.muted,
+                coalesce(i.items, 0) as items, coalesce(g.signals, 0) as signals, coalesce(g.calls, 0) as calls, i.last_item_at
+           from sources src
+           left join item_counts i on i.source_id = src.id
+           left join signal_counts g on g.who = src.id
+       )`;
+
+function account(a: RawAccount): ManagedAccount {
+  return {
+    id: a.id,
+    kind: a.kind,
+    name: a.name,
+    handle: a.handle,
+    avatar: a.avatar_url,
+    muted: a.muted,
+    items: a.items,
+    signals: a.signals,
+    calls: a.calls,
+    lastItemAt: a.last_item_at ? new Date(a.last_item_at).toISOString() : null,
+  };
+}
+
+
 export interface FeedRow {
   id: string;
   kind: string;
@@ -272,22 +518,52 @@ async function readFeedTitle(url: URL): Promise<string | null> {
 
 export type AddFeedResult = { ok: true; name: string } | { ok: false; error: string };
 
-/** Adds a show (YouTube channel) or a newsletter (RSS or Atom feed). The worker reads it on its next run. */
-export async function addFeed(kind: string, input: string): Promise<AddFeedResult> {
+export type ShowUploads = "lives" | "videos" | "all";
+
+const UPLOAD_LABEL: Record<ShowUploads, string> = { lives: "lives", videos: "videos", all: "" };
+
+/** The X list id in a list address (x.com/i/lists/123…) or on its own. */
+export function xListId(input: string): string | null {
   const value = input.trim();
-  if (kind !== "youtube" && kind !== "rss") return { ok: false, error: "Choose a show or a newsletter" };
-  if (!value) return { ok: false, error: kind === "youtube" ? "Enter a channel" : "Enter a feed address" };
+  const id = value.match(/lists\/(\d{5,25})/)?.[1] ?? (/^\d{5,25}$/.test(value) ? value : null);
+  return id;
+}
+
+/**
+ * Adds a feed; the worker reads it on its next run.
+ * - A show: a YouTube channel's Live tab, its Videos tab, or every upload. Live tabs are looked at
+ *   every five minutes, since a stream's calls are the freshest.
+ * - A newsletter: an RSS or Atom feed.
+ * - An X list. Its posts are paid for per post read, so adding one adds to the X spend.
+ */
+export async function addFeed(kind: string, input: string, opts: { uploads?: string; name?: string } = {}): Promise<AddFeedResult> {
+  const value = input.trim();
+  if (kind !== "youtube" && kind !== "rss" && kind !== "x_list") return { ok: false, error: "Choose a show, a newsletter or an X list" };
+  if (!value) return { ok: false, error: kind === "youtube" ? "Enter a channel" : kind === "x_list" ? "Enter a list address" : "Enter a feed address" };
   if (value.length > 400) return { ok: false, error: "That is too long" };
   const db = await getDb();
   try {
     let ref: string;
     let name: string;
     let config: Record<string, unknown> = {};
+    let interval = 900;
     if (kind === "youtube") {
+      const uploads: ShowUploads = opts.uploads === "lives" || opts.uploads === "videos" ? opts.uploads : "all";
       const channel = await resolveYoutubeChannel(value);
-      ref = channel.id;
-      name = channel.name ?? `YouTube ${channel.id}`;
-      config = { minDurationSeconds: 600 };
+      // Each tab of a channel has its own playlist, and feed: UULV… its streams, UULF… its videos.
+      ref = uploads === "all" ? channel.id : `${uploads === "lives" ? "UULV" : "UULF"}${channel.id.slice(2)}`;
+      const base = channel.name ?? `YouTube ${channel.id}`;
+      name = UPLOAD_LABEL[uploads] ? `${base} (${UPLOAD_LABEL[uploads]})` : base;
+      config = uploads === "lives" ? {} : { minDurationSeconds: 600 };
+      interval = uploads === "lives" ? 300 : 900;
+    } else if (kind === "x_list") {
+      const id = xListId(value);
+      if (!id) return { ok: false, error: "Enter an X list address, like x.com/i/lists/123" };
+      ref = id;
+      // X bills per post read, not per check, so checking often costs about the same and calls land sooner.
+      interval = 300;
+      name = opts.name?.trim().slice(0, 60) || `X list ${id}`;
+      config = { expandQuotes: true };
     } else {
       const url = publicUrl(/^https?:\/\//i.test(value) ? value : `https://${value}`);
       if (!url) return { ok: false, error: "Enter a full feed address" };
@@ -297,9 +573,9 @@ export async function addFeed(kind: string, input: string): Promise<AddFeedResul
       name = (await readFeedTitle(url)) ?? url.hostname.replace(/^www\./, "");
     }
     const inserted = await db.query<{ id: string }>(
-      `insert into feeds (kind, name, external_ref, config) values ($1, $2, $3, $4::jsonb)
+      `insert into feeds (kind, name, external_ref, config, poll_interval_seconds) values ($1, $2, $3, $4::jsonb, $5)
        on conflict (kind, external_ref) do nothing returning id`,
-      [kind, name.slice(0, 120), ref, JSON.stringify(config)],
+      [kind, name.slice(0, 120), ref, JSON.stringify(config), interval],
     );
     if (inserted.rows.length === 0) {
       const existing = await db.query<{ name: string }>(`select name from feeds where kind = $1 and external_ref = $2`, [kind, ref]);
@@ -309,6 +585,14 @@ export async function addFeed(kind: string, input: string): Promise<AddFeedResul
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Could not add that" };
   }
+}
+
+/** Renames a feed: what the Sources page and the feed's filters call it. */
+export async function renameFeed(id: string, name: string): Promise<boolean> {
+  const value = name.trim().slice(0, 60);
+  if (!isUuid(id) || !value) return false;
+  const res = await (await getDb()).query<{ id: string }>(`update feeds set name = $2, updated_at = now() where id = $1 returning id`, [id, value]);
+  return res.rows.length > 0;
 }
 
 /** Removes a feed that has not been read yet. Feeds with items are disabled instead, never deleted. */

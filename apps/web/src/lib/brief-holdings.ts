@@ -5,12 +5,12 @@ import { z } from "zod";
 import { llmCost, release, reserve, settle } from "@app/core";
 import { cg } from "./cg";
 import { getDb, query } from "./db";
+import { hiddenSourcesFor, shown } from "./visibility";
 import { readPortfolio, type Token } from "./wallet";
 
-const MODEL = "claude-opus-5-5";
+// A short, structured summary of data already chosen: Sonnet writes it well for half Opus's price.
+const MODEL = "claude-sonnet-5-5";
 const MAX_TOKENS = 4000;
-/** A wallet that keeps changing still gets at most this many holdings briefs a day. */
-const MAX_PER_DAY = 3;
 /** Holdings smaller than this share of the portfolio (or $5) are not worth a line. */
 const MIN_SHARE = 0.005;
 
@@ -63,7 +63,12 @@ export interface HoldingRow {
 
 export interface HoldingsBrief {
   date: string;
+  /** When the notes were written: once a day. */
   generatedAt: string;
+  /** When the holdings and their numbers were last read from the wallets. Absent on a stored brief. */
+  checkedAt?: string;
+  /** Holdings bought since the notes were written: shown with their numbers, covered in tomorrow's. */
+  added?: string[];
   totalUsd: number;
   stablesUsd: number;
   line: string;
@@ -104,11 +109,25 @@ interface SignalRow {
 }
 
 /**
- * Write (or reuse) today's holdings brief. Reuses today's when the set of holdings has not changed;
- * otherwise writes a new one, at most MAX_PER_DAY a day. Every model call is reserved against the
- * Claude budget first. Returns null when there is nothing to cover.
+ * Today's holdings brief, beside the wallet as it is now. The notes are written once a day (UTC),
+ * the first time the person opens the brief; after that every call re-reads the wallets and returns
+ * today's notes with live holdings, so the list and the numbers follow the wallet while the words
+ * wait for tomorrow's brief. The model call is reserved against the Claude budget first.
  */
-export async function holdingsBrief(owner: string | null): Promise<{ status: "ok" | "none" | "budget_blocked" | "limit" | "refused"; brief: HoldingsBrief | null; cost: number }> {
+export function holdingsBrief(owner: string | null, opts: { write?: boolean } = {}): Promise<HoldingsResult> {
+  // Two requests at once (two tabs, a double render) share one read and at most one model call.
+  const key = `${owner ?? "local"}:${opts.write !== false}`;
+  const running = inFlight.get(key);
+  if (running) return running;
+  const work = buildHoldingsBrief(owner, opts).finally(() => inFlight.delete(key));
+  inFlight.set(key, work);
+  return work;
+}
+
+type HoldingsResult = { status: "ok" | "none" | "budget_blocked" | "refused"; brief: HoldingsBrief | null; cost: number };
+const inFlight = new Map<string, Promise<HoldingsResult>>();
+
+async function buildHoldingsBrief(owner: string | null, opts: { write?: boolean }): Promise<HoldingsResult> {
   const portfolio = await readPortfolio(owner);
   const total = portfolio.totalUsd;
   const held = considered(portfolio.tokens, total);
@@ -116,9 +135,6 @@ export async function holdingsBrief(owner: string | null): Promise<{ status: "ok
 
   const key = held.map(keyOf).sort().join(",");
   const today = await latestHoldingsBrief(owner);
-  if (today && today.key === key) return { status: "ok", brief: today.brief, cost: 0 };
-  const [{ n }] = await query<{ n: number }>(`select count(*)::int as n from brief_holdings where user_id is not distinct from $1 and brief_date = (now() at time zone 'utc')::date`, [owner]);
-  if (n >= MAX_PER_DAY) return { status: "limit", brief: today?.brief ?? null, cost: 0 };
 
   const ids = held.map((t) => t.coingeckoId).filter((id): id is string => !!id);
   const tickers = held.filter((t) => !t.coingeckoId).map((t) => t.symbol.toUpperCase());
@@ -130,25 +146,15 @@ export async function holdingsBrief(owner: string | null): Promise<{ status: "ok
               row_number() over (partition by coalesce(a.coingecko_id, upper(a.symbol)) order by s.importance desc nulls last, s.called_at desc) as rank
          from signals s join assets a on a.id = s.asset_id join sources src on src.id = s.source_id
          left join sources p on p.id = s.speaker_source_id
-        where s.status = 'active' and not src.muted and not coalesce(p.muted, false)
+        where s.status = 'active' and ${shown(3)}
           and (s.origin = 'trade' and s.outcome = 'open' or s.origin = 'extracted' and s.called_at > now() - interval '14 days')
           and (a.coingecko_id = any($1::text[]) or (a.coingecko_id is null and upper(a.symbol) = any($2::text[])))
      ) t where rank <= 8`,
-    [ids, tickers],
+    [ids, tickers, await hiddenSourcesFor(owner)],
   );
   const coinKey = (s: SignalRow) => s.coin ?? held.find((t) => t.symbol.toUpperCase() === s.symbol.toUpperCase())?.coingeckoId ?? `${held.find((t) => t.symbol.toUpperCase() === s.symbol.toUpperCase())?.chain}:${s.symbol.toUpperCase()}`;
 
-  // Headlines for the largest holdings CoinGecko knows.
-  type RawNews = { title: string; url: string; source_name?: string; posted_at: string };
-  const newsLists = await Promise.all(ids.slice(0, 6).map(async (coin) => ({ coin, items: ((await cg<RawNews[]>("brief_news", "/news", { coin_id: coin, per_page: "4", page: "1", language: "en" })) ?? []).slice(0, 4) })));
-  const news: (NewsRef & { coin: string })[] = [];
-  const seen = new Set<string>();
-  for (const { coin, items } of newsLists) for (const n of Array.isArray(items) ? items : []) {
-    if (!n?.url || seen.has(n.url)) continue;
-    seen.add(n.url);
-    news.push({ coin, title: n.title, url: n.url, source: n.source_name ?? "", postedAt: n.posted_at });
-  }
-
+  const stablesUsd = portfolio.tokens.filter((t) => t.stable).reduce((s, t) => s + (t.valueUsd ?? 0), 0);
   const rows: HoldingRow[] = held.map((t) => {
     const mine = signals.filter((s) => coinKey(s) === keyOf(t));
     const sided = mine.filter((s) => s.kind === "call");
@@ -168,10 +174,25 @@ export async function holdingsBrief(owner: string | null): Promise<{ status: "ok
       positions: mine.filter((s) => s.source_kind === "trader").length,
     };
   });
+  // Already written today: the words stand until tomorrow; the holdings and numbers are live.
+  if (today) return { status: "ok", brief: withLive(today.brief, rows, total, stablesUsd), cost: 0 };
+  // Not written yet, and not allowed to write now (members are past their share of the Claude budget).
+  if (opts.write === false) return { status: "budget_blocked", brief: null, cost: 0 };
+
+  // Headlines for the largest holdings CoinGecko knows.
+  type RawNews = { title: string; url: string; source_name?: string; posted_at: string };
+  const newsLists = await Promise.all(ids.slice(0, 6).map(async (coin) => ({ coin, items: ((await cg<RawNews[]>("brief_news", "/news", { coin_id: coin, per_page: "4", page: "1", language: "en" })) ?? []).slice(0, 4) })));
+  const news: (NewsRef & { coin: string })[] = [];
+  const seen = new Set<string>();
+  for (const { coin, items } of newsLists) for (const n of Array.isArray(items) ? items : []) {
+    if (!n?.url || seen.has(n.url)) continue;
+    seen.add(n.url);
+    news.push({ coin, title: n.title, url: n.url, source: n.source_name ?? "", postedAt: n.posted_at });
+  }
+
   const hasCoverage = (r: HoldingRow) => r.longs + r.shorts + r.takes + r.positions > 0 || news.some((n) => n.coin === r.coingeckoId);
   const covered = rows.filter(hasCoverage);
   const uncovered = rows.filter((r) => !hasCoverage(r));
-  const stablesUsd = portfolio.tokens.filter((t) => t.stable).reduce((s, t) => s + (t.valueUsd ?? 0), 0);
   const base = { date: new Date().toISOString().slice(0, 10), generatedAt: new Date().toISOString(), totalUsd: total, stablesUsd, uncovered };
 
   // Nothing anyone said touches these holdings: no need to ask the model to say so.
@@ -196,7 +217,7 @@ ${news.map((n, i) => `${i}: ${n.coin}: ${n.title} (${n.source})`).join("\n") || 
   const db = await getDb();
   const worstCase = llmCost(MODEL, { inputTokens: Math.ceil((SYSTEM.length + text.length) / 3) + 800, outputTokens: MAX_TOKENS });
   const hold = await reserve(db, "anthropic", "brief_holdings", worstCase, {}, { model: MODEL });
-  if (!hold.ok) return { status: "budget_blocked", brief: today?.brief ?? null, cost: 0 };
+  if (!hold.ok) return { status: "budget_blocked", brief: null, cost: 0 };
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   let res;
   try {
@@ -221,7 +242,7 @@ ${news.map((n, i) => `${i}: ${n.coin}: ${n.title} (${n.source})`).join("\n") || 
     cost = llmCost(MODEL, usage);
   }
   await settle(db, hold.reservation, cost, { stopReason: res.stop_reason, model: res.model });
-  if (res.stop_reason !== "end_turn" || !res.parsed_output) return { status: "refused", brief: today?.brief ?? null, cost };
+  if (res.stop_reason !== "end_turn" || !res.parsed_output) return { status: "refused", brief: null, cost };
 
   const known = new Set(signals.map((s) => s.id));
   const notes = new Map(res.parsed_output.assets.map((a) => [a.key, a]));
@@ -243,6 +264,31 @@ ${news.map((n, i) => `${i}: ${n.coin}: ${n.title} (${n.source})`).join("\n") || 
   };
   await store(owner, key, brief, res.model, cost);
   return { status: "ok", brief, cost };
+}
+
+/**
+ * Today's notes over the holdings as they are now: a coin sold since is gone, one bought since shows
+ * its numbers with no note until tomorrow, and every value and share is the live one.
+ */
+function withLive(stored: HoldingsBrief, rows: HoldingRow[], totalUsd: number, stablesUsd: number): HoldingsBrief {
+  const notes = new Map(stored.covered.map((c) => [c.key, c]));
+  const before = new Set([...stored.covered, ...stored.uncovered].map((r) => r.key));
+  const covered: HoldingsBrief["covered"] = [];
+  const uncovered: HoldingRow[] = [];
+  for (const r of rows) {
+    const n = notes.get(r.key);
+    if (n) covered.push({ ...r, note: n.note, ids: n.ids, news: n.news });
+    else uncovered.push(r);
+  }
+  return { ...stored, totalUsd, stablesUsd, covered, uncovered, checkedAt: new Date().toISOString(), added: rows.filter((r) => !before.has(r.key)).map((r) => r.key) };
+}
+
+/** The coins in a person's most recent holdings brief, by CoinGecko id, to mark them in the shared brief. */
+export async function heldCoins(owner: string | null): Promise<string[]> {
+  const rows = await query<{ data: HoldingsBrief }>(`select data from brief_holdings where user_id is not distinct from $1 order by created_at desc limit 1`, [owner]);
+  const b = rows[0]?.data;
+  if (!b) return [];
+  return [...new Set([...b.covered, ...b.uncovered].map((r) => r.coingeckoId).filter((id): id is string => !!id))];
 }
 
 async function store(owner: string | null, key: string, brief: HoldingsBrief, model: string | null, cost: number) {

@@ -3,14 +3,19 @@
 import { useEffect, useState } from "react";
 
 const cache = new Map<string, unknown>();
+const raw = new Map<string, string>();
 const inflight = new Map<string, Promise<unknown>>();
 
 async function load(url: string): Promise<unknown> {
   let pending = inflight.get(url);
   if (!pending) {
     pending = fetch(url)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((data) => {
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then((text) => {
+        // Nothing changed since the last fetch: hand back the same object, so nothing re-renders.
+        if (raw.get(url) === text && cache.has(url)) return cache.get(url);
+        const data: unknown = JSON.parse(text);
+        raw.set(url, text);
         cache.set(url, data);
         return data;
       })
@@ -38,7 +43,7 @@ export function useModule<T>(key: string, params: Record<string, string> = {}, r
     let live = true;
     const run = () =>
       load(url)
-        .then((data) => live && setState({ url, data: data as T, failed: false }))
+        .then((data) => live && setState((s) => (s.url === url && s.data === data && !s.failed ? s : { url, data: data as T, failed: false })))
         .catch(() => live && setState((s) => ({ url, data: s.url === url ? s.data : undefined, failed: true })));
     setState((s) => (s.url === url ? s : { url, data: cache.get(url) as T | undefined, failed: false }));
     void run();

@@ -5,6 +5,7 @@ import { query } from "./db";
 import { storiesOf } from "./brief-shape";
 import { ensureAsset } from "./modules";
 import type { BriefData } from "./queries";
+import { hiddenSourcesFor, shown } from "./visibility";
 import { callsOn, readPortfolio } from "./wallet";
 
 export const RESEARCH_MODEL = "claude-opus-5-5";
@@ -295,14 +296,14 @@ export async function runResearchTool(name: string, input: Record<string, unknow
          from signals s join sources src on src.id = s.source_id join items i on i.id = s.item_id
          left join sources p on p.id = s.speaker_source_id left join assets a on a.id = s.asset_id
          left join signal_marks m on m.signal_id = s.id and m.horizon = 'latest'
-        where s.status = 'active' and not src.muted and not coalesce(p.muted, false) and s.called_at > now() - $1 * interval '1 day'
+        where s.status = 'active' and ${shown(8)} and s.called_at > now() - $1 * interval '1 day'
           and ($3::text[] is null or a.coingecko_id = any($2::text[]) or upper(coalesce(a.symbol, s.asset_text)) = any($3::text[]) or upper(a.meta->>'underlying') = any($3::text[]) or a.name ilike any($3::text[]))
           and ($4::text[] is null or exists (select 1 from unnest($4::text[]) n where src.name ilike '%' || n || '%' or p.name ilike '%' || n || '%' or src.handle ilike '%' || n || '%'))
           and ($5::text is null or s.thesis ilike '%' || $5 || '%' or s.headline ilike '%' || $5 || '%' or s.quote ilike '%' || $5 || '%' or i.analysis ilike '%' || $5 || '%')
           and ($6 = 'any' or s.type = $6)
           and ($7 = 'any' or s.outcome = $7)
         order by ${sort === "important" ? "s.importance desc nulls last, s.conviction desc nulls last, s.called_at desc" : "s.called_at desc"} limit ${many ? 400 : 120}`,
-      [num(input.days, 30, 1, 365), assets?.ids.filter(Boolean) ?? null, assets?.symbols ?? null, names(input.sources, input.source), str(input.text), kind, outcome],
+      [num(input.days, 30, 1, 365), assets?.ids.filter(Boolean) ?? null, assets?.symbols ?? null, names(input.sources, input.source), str(input.text), kind, outcome, await hiddenSourcesFor(ctx.owner)],
     );
     // Each scored source's record, so the model does not need a second round to ask for it.
     const whoIds = [...new Set(rows.map((r) => r.who_id as string))];
@@ -357,12 +358,12 @@ export async function runResearchTool(name: string, input: Record<string, unknow
               round(s.return_pct, 1)::float8 as return_pct, to_char(m.marked_at, 'YYYY-MM-DD HH24:MI') as marked_at, to_char(s.called_at, 'YYYY-MM-DD') as seen_from
          from signals s join sources src on src.id = s.source_id left join assets a on a.id = s.asset_id
          left join signal_marks m on m.signal_id = s.id and m.horizon = 'latest'
-        where s.origin = 'trade' and s.outcome = 'open' and s.status = 'active' and not src.muted
+        where s.origin = 'trade' and s.outcome = 'open' and s.status = 'active' and ${shown(5, "src", null)}
           and ($1::text[] is null or exists (select 1 from unnest($1::text[]) n where src.name ilike '%' || n || '%' or src.handle ilike '%' || n || '%'))
           and ($3::text[] is null or a.coingecko_id = any($2::text[]) or upper(coalesce(a.symbol, s.asset_text)) = any($3::text[]))
           and ($4 = 'any' or s.direction = $4)
         order by s.size_usd desc nulls last`,
-      [names(input.traders, input.trader), assets?.ids.filter(Boolean) ?? null, assets?.symbols ?? null, side],
+      [names(input.traders, input.trader), assets?.ids.filter(Boolean) ?? null, assets?.symbols ?? null, side, await hiddenSourcesFor(ctx.owner)],
     );
     // Totals over every matching position, so "net long HYPE" is right even when the list is cut.
     const total = (key: (r: (typeof rows)[number]) => string) => {
@@ -433,12 +434,13 @@ export async function runResearchTool(name: string, input: Record<string, unknow
     if (!ctx.hasWallet) return { result: JSON.stringify({ error: "No wallet is connected. The trader can add a Solana or EVM address on their profile page." }) };
     const p = await readPortfolio(ctx.owner);
     const coins = p.tokens.filter((t) => !t.stable);
-    const calls = await callsOn(coins.slice(0, 25), 30);
+    const hidden = await hiddenSourcesFor(ctx.owner);
+    const calls = await callsOn(coins.slice(0, 25), 30, hidden);
     const positions = await query<{ id: string; coin: string | null; who: string; direction: string | null; size_usd: number | null; leverage: number | null; return_pct: number | null }>(
       `select s.id, a.coingecko_id as coin, src.name as who, s.direction, round(s.size_usd)::float8 as size_usd, s.leverage::float8 as leverage, round(s.return_pct, 1)::float8 as return_pct
          from signals s join sources src on src.id = s.source_id join assets a on a.id = s.asset_id
-        where s.origin = 'trade' and s.outcome = 'open' and not src.muted and a.coingecko_id = any($1::text[])`,
-      [coins.map((t) => t.coingeckoId).filter(Boolean)],
+        where s.origin = 'trade' and s.outcome = 'open' and ${shown(2, "src", null)} and a.coingecko_id = any($1::text[])`,
+      [coins.map((t) => t.coingeckoId).filter(Boolean), hidden],
     );
     const stables = p.tokens.filter((t) => t.stable).reduce((n, t) => n + (t.valueUsd ?? 0), 0);
     return {
@@ -551,18 +553,18 @@ export async function runResearchTool(name: string, input: Record<string, unknow
                 case when s.origin = 'trade' then round(s.size_usd)::float8 end as size, s.origin
            from signals s join sources src on src.id = s.source_id
            left join sources p on p.id = s.speaker_source_id left join assets a on a.id = s.asset_id
-          where s.status = 'active' and not src.muted and not coalesce(p.muted, false) and s.direction in ('long', 'short')
+          where s.status = 'active' and ${shown(4)} and s.direction in ('long', 'short')
             and (a.coingecko_id = $1 or upper(coalesce(a.symbol, s.asset_text)) = upper($2))
             and ((s.origin = 'extracted' and s.called_at > now() - $3 * interval '1 day') or (s.origin = 'trade' and s.outcome = 'open'))
           order by coalesce(s.speaker_source_id, s.source_id), (s.origin = 'trade') desc, s.called_at desc`,
-        [asset.coingeckoId, asset.symbol, window],
+        [asset.coingeckoId, asset.symbol, window, await hiddenSourcesFor(ctx.owner)],
       );
       const money = await query<{ direction: string; usd: number }>(
         `select s.direction, coalesce(sum(s.size_usd), 0)::float8 as usd
            from signals s join sources src on src.id = s.source_id left join assets a on a.id = s.asset_id
-          where s.origin = 'trade' and s.outcome = 'open' and not src.muted and (a.coingecko_id = $1 or upper(s.asset_text) = upper($2))
+          where s.origin = 'trade' and s.outcome = 'open' and ${shown(3, "src", null)} and (a.coingecko_id = $1 or upper(s.asset_text) = upper($2))
           group by s.direction`,
-        [asset.coingeckoId, asset.symbol],
+        [asset.coingeckoId, asset.symbol, await hiddenSourcesFor(ctx.owner)],
       );
       const side = (d: "long" | "short") => rows.filter((r) => r.direction === d).sort((a, b) => (b.size ?? 0) - (a.size ?? 0)).map((r) => ({ name: r.who, avatar: r.avatar, size: r.size }));
       const long = side("long");

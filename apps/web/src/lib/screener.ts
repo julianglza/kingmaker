@@ -42,7 +42,7 @@ const MARKET_PARAMS = { vs_currency: "usd", sparkline: "true", price_change_perc
 /** The largest coins by market cap, two pages: enough for a top-100 view and every curated basket. */
 export async function topMarkets(): Promise<CgMarket[]> {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 120, expire: 900 });
+  cacheLife({ stale: 30, revalidate: 30, expire: 900 });
   const pages = await Promise.all([1, 2].map((page) => cg<CgMarket[]>("screener_top", "/coins/markets", { ...MARKET_PARAMS, order: "market_cap_desc", page: String(page) })));
   return pages.flatMap((p) => (Array.isArray(p) ? p : []));
 }
@@ -50,7 +50,7 @@ export async function topMarkets(): Promise<CgMarket[]> {
 /** Specific coins, for the long tail the sources talk about that sits outside the top 500. */
 async function marketsById(ids: string[]): Promise<CgMarket[]> {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 120, expire: 900 });
+  cacheLife({ stale: 30, revalidate: 30, expire: 900 });
   if (ids.length === 0) return [];
   const data = await cg<CgMarket[]>("screener_ids", "/coins/markets", { ...MARKET_PARAMS, ids: [...new Set(ids)].sort().slice(0, 250).join(",") });
   return Array.isArray(data) ? data : [];

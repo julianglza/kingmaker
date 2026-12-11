@@ -1,4 +1,5 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { cache } from "react";
 import { ensureProfile, type Profile } from "./account";
@@ -11,20 +12,30 @@ import { supabaseServer } from "./supabase/server";
  * - local: sign-in is not set up; one person runs the app and owns everything (rows with no user).
  * - guest: sign-in is set up and nobody is signed in. They can look around; nothing is saved.
  * - user: signed in. `active` is false while they wait on the waitlist.
+ *
+ * `previewing`: the admin has chosen to see the app as a member does. Everything then treats them
+ * as a member (pages, actions, limits), so what they see is what a member gets; only the switch
+ * back checks who they really are (see canPreview).
  */
 export type Viewer =
-  | { kind: "local" }
+  | { kind: "local"; previewing: boolean }
   | { kind: "guest" }
-  | { kind: "user"; id: string; email: string | null; profile: Profile; admin: boolean; active: boolean };
+  | { kind: "user"; id: string; email: string | null; profile: Profile; admin: boolean; active: boolean; previewing: boolean };
 
-const LOCAL: Viewer = { kind: "local" };
 const GUEST: Viewer = { kind: "guest" };
+
+/** The cookie that holds the admin's "view as a member" choice. */
+export const VIEW_COOKIE = "km-view";
+
+async function previewingMember(): Promise<boolean> {
+  return (await cookies()).get(VIEW_COOKIE)?.value === "member";
+}
 
 /** Matches no row: a guest reads defaults, never someone's data. */
 const NOBODY = "00000000-0000-0000-0000-000000000000";
 
 export const viewer = cache(async (): Promise<Viewer> => {
-  if (!authEnabled) return LOCAL;
+  if (!authEnabled) return { kind: "local", previewing: await previewingMember() };
   // Who is signed in is known only per request. Said up front, so the token check (which reads the
   // clock) is never attempted while a page is being prerendered.
   await connection();
@@ -35,13 +46,15 @@ export const viewer = cache(async (): Promise<Viewer> => {
   const claims = data?.claims;
   if (!claims?.sub || claims.role !== "authenticated") return GUEST;
   const profile = await ensureProfile(claims);
+  const previewing = profile.role === "admin" && (await previewingMember());
   return {
     kind: "user",
     id: claims.sub,
     email: typeof claims.email === "string" && claims.email ? claims.email : null,
     profile,
-    admin: profile.role === "admin",
+    admin: profile.role === "admin" && !previewing,
     active: profile.access === "active",
+    previewing,
   };
 });
 
@@ -53,8 +66,11 @@ export function ownerOf(v: Viewer): string | null {
 /** May save their own things: the local owner, or a signed-in person who has been let in. */
 export const canSave = (v: Viewer) => v.kind === "local" || (v.kind === "user" && v.active);
 
-/** Runs the install: sources, spend limits, fetching. */
-export const isAdmin = (v: Viewer) => v.kind === "local" || (v.kind === "user" && v.admin);
+/** Runs the install: sources, spend limits, fetching. False while the admin is viewing as a member. */
+export const isAdmin = (v: Viewer) => (v.kind === "local" && !v.previewing) || (v.kind === "user" && v.admin);
+
+/** Really the admin, whatever they are viewing as: may switch between the admin's and a member's view. */
+export const canPreview = (v: Viewer) => v.kind === "local" || (v.kind === "user" && v.profile.role === "admin");
 
 /** For API routes: the viewer when they may save, otherwise the response to send instead. */
 export async function writer(guestMessage = "Sign in to save this."): Promise<{ v: Viewer; deny?: undefined } | { v?: undefined; deny: Response }> {
@@ -83,13 +99,22 @@ export interface ViewerSummary {
   seed: string;
   onboarded: boolean;
   waitlisted: boolean;
+  /** Viewing the app as a member does, though really the admin. */
+  previewing: boolean;
+  /** Really the admin: may switch between the two views. */
+  canPreview: boolean;
 }
 
 export function summarize(v: Viewer): ViewerSummary {
-  if (v.kind !== "user") return { kind: v.kind, admin: v.kind === "local", canSave: v.kind === "local", name: null, handle: null, identity: null, avatarUrl: null, seed: v.kind, onboarded: true, waitlisted: false };
+  if (v.kind !== "user") {
+    const previewing = v.kind === "local" && v.previewing;
+    return { kind: v.kind, admin: isAdmin(v), canSave: v.kind === "local", name: null, handle: null, identity: null, avatarUrl: null, seed: v.kind, onboarded: true, waitlisted: false, previewing, canPreview: canPreview(v) };
+  }
   return {
     kind: "user",
     admin: v.admin,
+    previewing: v.previewing,
+    canPreview: canPreview(v),
     canSave: v.active,
     name: v.profile.displayName,
     handle: v.profile.handle,

@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
 import { canSave, ownerOf, viewer } from "@/lib/viewer";
+import { hiddenSources } from "@/lib/visibility";
 import { networkOf, readWallet } from "@/lib/wallet";
 
 /**
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
   // EVM addresses are case-insensitive; one spelling keeps a wallet from being saved twice.
   const address = network === "ethereum" ? raw.toLowerCase() : raw;
   try {
-    const result = await readWallet(address);
+    const result = await readWallet(address, await hiddenSources());
     const v = await viewer();
     if (canSave(v)) {
       await (await getDb()).tx(async (q) => {

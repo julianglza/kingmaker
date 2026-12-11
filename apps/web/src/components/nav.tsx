@@ -20,6 +20,7 @@ const GROUPS: { title: string | null; items: Item[] }[] = [
       { href: "/research", label: "Research", icon: "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM16.2 16.2L20 20" },
       { href: "/markets", label: "Markets", icon: "M4 17l5-6 4 3 7-9" },
       { href: "/sources", label: "Sources", icon: "M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19m16 0v-1.5a3.5 3.5 0 0 0-2.5-3.35M14.5 4.2a3.5 3.5 0 0 1 0 6.6M13.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z" },
+      // Settings holds only the admin's limits and people for now, so only the admin sees it.
       { href: "/settings", label: "Settings", icon: "M4 7h10m4 0h2M4 17h4m4 0h8M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM8 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z" },
     ],
   },
@@ -51,7 +52,7 @@ export function Mark({ size = 20 }: { size?: number }) {
 }
 
 /** Sidebar on desktop (collapsible to icons, remembered), tab bar on phones. `account` sits at its foot. */
-export function Nav({ account }: { account?: React.ReactNode }) {
+export function Nav({ account, admin = false }: { account?: React.ReactNode; admin?: boolean }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const isActive = (href: string) =>
@@ -94,7 +95,8 @@ export function Nav({ account }: { account?: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const all = [...GROUPS.flatMap((g) => g.items), PROFILE];
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => admin || i.href !== "/settings") }));
+  const all = [...groups.flatMap((g) => g.items), PROFILE];
   return (
     <>
       <aside className="sidebar fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-line bg-bg md:flex">
@@ -105,7 +107,7 @@ export function Nav({ account }: { account?: React.ReactNode }) {
           </Link>
         </div>
         <nav className="scroll-thin flex-1 px-2.5 pb-3 pt-1">
-          {GROUPS.map((group, g) => (
+          {groups.map((group, g) => (
             <div key={g} className={g > 0 ? "mt-4" : ""}>
               {group.title ? <p className="nav-group label mb-1 h-4 px-2.5 transition-opacity duration-200">{group.title}</p> : null}
               {group.items.map((item) => {

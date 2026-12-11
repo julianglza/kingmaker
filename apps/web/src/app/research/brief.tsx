@@ -9,6 +9,7 @@ import { compactUsd, pct, price, tone } from "@/lib/format";
 import { feedItems } from "@/lib/modules";
 import type { Brief, BriefData } from "@/lib/queries";
 import type { FeedItem } from "@/lib/types";
+import { hiddenSources, shown } from "@/lib/visibility";
 import { DayNav, FluidLine, MoreCalls, Moves, StoryBoard, type StoryView } from "./front";
 import { Holdings } from "./parts";
 
@@ -17,6 +18,46 @@ const timeLabel = (iso: string) => `${new Date(iso).toISOString().slice(11, 16)}
 const MAJORS = ["bitcoin", "ethereum", "solana"];
 /** An older brief has no card line for its stories: its note's first sentence stands in. */
 const firstSentence = (text: string) => text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The brief is written once for everyone, so it can quote sources this reader hid. Its parts are
+ * tied to calls by id; a part whose calls all come from hidden sources is left out, and a line of
+ * text is left out when it names someone hidden and nobody the reader still follows.
+ */
+async function hiddenParts(ids: string[]) {
+  const hidden = await hiddenSources();
+  if (hidden.length === 0) return null;
+  const [rows, names] = await Promise.all([
+    ids.length
+      ? query<{ id: string; who: string; source: string; hidden: boolean }>(
+          `select s.id, coalesce(p.name, src.name) as who, src.name as source, not (${shown(2)}) as hidden
+             from signals s join sources src on src.id = s.source_id left join sources p on p.id = s.speaker_source_id
+            where s.id = any($1::uuid[])`,
+          [ids, hidden],
+        )
+      : Promise.resolve([]),
+    query<{ name: string }>(`select name from sources where id = any($1::uuid[])`, [hidden]),
+  ]);
+  const ids_ = new Set(rows.filter((r) => r.hidden).map((r) => r.id));
+  // Names as the brief writes them: "Ansem 🐂🀄️" is "Ansem", "jez (equity perps era)" is "jez".
+  const clean = (n: string) => n.replace(/\(.*?\)/g, " ").replace(/[^\p{L}\p{N}\s._-]/gu, " ").replace(/\s+/g, " ").trim();
+  const pattern = (list: string[]) => {
+    const words = [...new Set(list.flatMap((n) => [n.trim(), clean(n)]).filter((n) => n.length >= 2))];
+    const re = (ws: string[], flags: string) => (ws.length ? new RegExp(`(^|[^\\p{L}\\p{N}])(${ws.map(escape).join("|")})(?=$|[^\\p{L}\\p{N}])`, flags) : null);
+    // Short names ("MP") only match as written, so they do not catch ordinary words.
+    const long = re(words.filter((w) => w.length >= 4), "iu");
+    const short = re(words.filter((w) => w.length < 4), "u");
+    return (text: string) => !!long?.test(text) || !!short?.test(text);
+  };
+  const hiddenNames = pattern([...names.map((n) => n.name), ...rows.filter((r) => r.hidden).map((r) => r.who)]);
+  const shownNames = pattern(rows.filter((r) => !r.hidden).flatMap((r) => [r.who, r.source]));
+  return {
+    ids: ids_,
+    /** Text that names someone hidden and nobody shown. */
+    onlyHidden: (text: string | null | undefined) => !!text && hiddenNames(text) && !shownNames(text),
+  };
+}
 
 /** A long/short meter that fills in from nothing. */
 function Meter({ left, right }: { left: number; right: number }) {
@@ -143,12 +184,14 @@ function Pulse({ data, coins, fear, cap, holdings }: { data: BriefData; coins: P
 
 interface Discussed {
   id: string;
+  coin: string | null;
   symbol: string;
   image: string | null;
   mentions: number;
   people: number;
   longs: number;
   shorts: number;
+  held?: boolean;
 }
 
 /**
@@ -174,7 +217,10 @@ function DiscussedStrip({ coins }: { coins: Discussed[] }) {
               >
                 <span className="num text-[11px] text-faint">{i + 1}</span>
                 <AssetIcon src={c.image} symbol={c.symbol} size={18} />
-                <span className="truncate text-[12.5px] font-medium">{c.symbol}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-[12.5px] font-medium">{c.symbol}</span>
+                  {c.held ? <span title="You hold this in a saved wallet" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" /> : null}
+                </span>
                 <span className="flex h-1.5 min-w-0 items-center">
                   <span className="grow-x flex h-full origin-left gap-px overflow-hidden rounded-full" style={{ width: `${Math.max(6, (c.mentions / max) * 100)}%` }}>
                     {c.longs > 0 ? <span className="bg-up" style={{ flexGrow: c.longs }} /> : null}
@@ -201,11 +247,34 @@ function Column({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
-async function Report({ data, date, live, holdings }: { data: BriefData; date: string; live: boolean; holdings: React.ReactNode }) {
-  const stories = storiesOf(data);
+async function Report({ data, date, live, holdings, held }: { data: BriefData; date: string; live: boolean; holdings: React.ReactNode; held: Set<string> }) {
+  const allStories = storiesOf(data);
   const moves = data.stats.moves ?? null;
-  const ids = [...data.calls.map((c) => c.id), ...stories.flatMap((t) => [...t.long_ids, ...t.short_ids, ...t.key_ids]), ...data.positioning.ids, ...(moves ?? []).map((m) => m.id)];
-  const items = new Map((await feedItems("all", 120, { ids: [...new Set(ids)] })).map((i) => [i.id, i]));
+  const ids = [...new Set([...data.calls.map((c) => c.id), ...allStories.flatMap((t) => [...t.long_ids, ...t.short_ids, ...t.key_ids]), ...data.positioning.ids, ...(moves ?? []).map((m) => m.id)])];
+  const [fetched, hide] = await Promise.all([feedItems("all", 120, { ids }), hiddenParts(ids)]);
+  // Calls from sources this reader hid are not shown, here as everywhere else.
+  const items = new Map(fetched.filter((i) => !hide?.ids.has(i.id)).map((i) => [i.id, i]));
+  let left = 0;
+  const keep = <T,>(list: T[], ok: (x: T) => boolean) => {
+    const kept = list.filter(ok);
+    left += list.length - kept.length;
+    return kept;
+  };
+  // A story stays while any call behind it is shown; one built only on hidden sources goes.
+  const stories = keep(allStories, (t) => {
+    const its = [...t.key_ids, ...t.long_ids, ...t.short_ids];
+    return its.length ? its.some((id) => !hide?.ids.has(id)) : !hide?.onlyHidden(`${t.title} ${t.note}`);
+  });
+  let bullets = keep(data.bullets ?? [], (b) => !hide?.onlyHidden(b));
+  let headline = data.headline;
+  if (hide?.onlyHidden(headline) && bullets.length > 0) {
+    // The day's headline is about someone hidden: the next most important line leads instead.
+    headline = bullets[0]!;
+    bullets = bullets.slice(1);
+    left += 1;
+  }
+  const sinceYesterday = hide?.onlyHidden(data.since_yesterday) ? (left++, null) : data.since_yesterday;
+  const positioningNote = data.positioning.note && (data.positioning.ids.length ? data.positioning.ids.every((id) => hide?.ids.has(id)) : hide?.onlyHidden(data.positioning.note)) ? (left++, "") : data.positioning.note;
   const pick = (list: string[]) => list.map((id) => items.get(id)).filter((i): i is FeedItem => i !== undefined);
 
   // Each story's coin: from the calls behind it, so the price line is the coin they are about.
@@ -258,6 +327,7 @@ async function Report({ data, date, live, holdings }: { data: BriefData; date: s
       note: t.note,
       card: t.card ?? firstSentence(t.note),
       asset: t.asset ? { symbol: asset?.symbol ?? t.asset, image: asset?.assetImage ?? null, coin: storyCoins[n] ?? null } : null,
+      held: !!storyCoins[n] && held.has(storyCoins[n]!),
       change24h: d.change,
       spark: d.spark,
       longs: pick(t.long_ids),
@@ -270,13 +340,13 @@ async function Report({ data, date, live, holdings }: { data: BriefData; date: s
   const until = new Date(data.generatedAt);
   const from = new Date(until.getTime() - (data.hours ?? 24) * 3_600_000);
   const discussed = await query<Discussed>(
-    `select a.id, a.symbol, a.image_url as image, count(*)::int as mentions,
+    `select a.id, a.coingecko_id as coin, a.symbol, a.image_url as image, count(*)::int as mentions,
             count(distinct coalesce(s.speaker_source_id, s.source_id))::int as people,
             count(*) filter (where s.direction = 'long')::int as longs, count(*) filter (where s.direction = 'short')::int as shorts
        from signals s join assets a on a.id = s.asset_id join sources src on src.id = s.source_id
-      where s.origin = 'extracted' and s.status = 'active' and not src.muted and s.called_at > $1 and s.called_at <= $2
+      where s.origin = 'extracted' and s.status = 'active' and ${shown(3, "src", null)} and s.called_at > $1 and s.called_at <= $2
       group by a.id order by count(*) desc, count(distinct coalesce(s.speaker_source_id, s.source_id)) desc limit 10`,
-    [from.toISOString(), until.toISOString()],
+    [from.toISOString(), until.toISOString(), await hiddenSources()],
   ).catch(() => [] as Discussed[]);
 
   const inStories = new Set(stories.flatMap((t) => [...t.key_ids, ...t.long_ids, ...t.short_ids]));
@@ -285,16 +355,19 @@ async function Report({ data, date, live, holdings }: { data: BriefData; date: s
     ? moves.map((m) => ({ item: items.get(m.id), change: m.change })).filter((r): r is { item: FeedItem; change: string } => r.item !== undefined)
     : pick(data.positioning.ids).map((item) => ({ item, change: "held" }));
   // "Coming up" keeps only dated catalysts: undated watch items mostly repeat the rest of the brief.
-  const upcoming = data.watch.filter((w): w is { text: string; when: string } => typeof w !== "string" && !!w.when);
-  const bullets = data.bullets ?? [];
-  const news = data.news ?? [];
+  const upcoming = keep(
+    data.watch.filter((w): w is { text: string; when: string } => typeof w !== "string" && !!w.when),
+    (w) => !hide?.onlyHidden(w.text),
+  );
+  // A headline stays; the line tying it to someone hidden does not.
+  const news = (data.news ?? []).map((n) => (hide?.onlyHidden(n.why) ? { ...n, why: "" } : n));
 
   return (
     <article key={date} className="day-enter px-5 pb-12 pt-6 @[640px]:px-7">
       {/* The front page: the story on the left, the day's shape on the right. */}
       <div className="grid gap-x-10 gap-y-6 @[940px]:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
-          <h1 className="max-w-[24ch] text-balance text-[26px] font-semibold leading-[1.15] tracking-[-0.025em] @[640px]:text-[32px]">{data.headline}</h1>
+          <h1 className="max-w-[24ch] text-balance text-[26px] font-semibold leading-[1.15] tracking-[-0.025em] @[640px]:text-[32px]">{headline}</h1>
           {bullets.length > 0 ? (
             <ol className="mt-5 flex flex-col gap-3">
               {bullets.map((b, i) => (
@@ -304,13 +377,13 @@ async function Report({ data, date, live, holdings }: { data: BriefData; date: s
                 </li>
               ))}
             </ol>
-          ) : (
+          ) : data.bullets ? null : (
             <p className="mt-4 max-w-[68ch] text-pretty text-[15px] leading-[1.65] text-fg/85">{data.summary}</p>
           )}
-          {data.since_yesterday ? (
+          {sinceYesterday ? (
             <p className="stagger mt-6 max-w-[72ch] text-pretty text-[14px] leading-[1.6] text-fg/80" style={{ "--i": 4 } as React.CSSProperties}>
               <span className="font-medium text-muted">Since yesterday </span>
-              {data.since_yesterday}
+              {sinceYesterday}
             </p>
           ) : null}
           {data.market ? (
@@ -322,7 +395,7 @@ async function Report({ data, date, live, holdings }: { data: BriefData; date: s
         <Pulse data={data} coins={pulseCoins} fear={live ? (liveFear ? { value: liveFear.value, label: liveFear.label } : null) : (snapshot?.fearGreed ?? null)} cap={live ? (liveGlobal?.marketCapChange24h ?? null) : (snapshot?.marketCapChange24h ?? null)} holdings={holdings} />
       </div>
 
-      {discussed.length > 0 ? <DiscussedStrip coins={discussed} /> : null}
+      {discussed.length > 0 ? <DiscussedStrip coins={discussed.map((c) => ({ ...c, held: !!c.coin && held.has(c.coin) }))} /> : null}
 
       {views.length > 0 ? (
         <section className="mt-9" style={{ "--section": 3 } as React.CSSProperties}>
@@ -342,7 +415,7 @@ async function Report({ data, date, live, holdings }: { data: BriefData; date: s
                   <a href={n.url} target="_blank" rel="noopener noreferrer" className="group/news block py-3 first:pt-0">
                     <p className="text-[11.5px] text-faint">{n.source}</p>
                     <p className="mt-0.5 text-[13.5px] font-medium leading-[1.4] decoration-line-strong underline-offset-[3px] group-hover/news:underline">{n.title}</p>
-                    <p className="mt-1 text-[12.5px] leading-[1.5] text-muted">{n.why}</p>
+                    {n.why ? <p className="mt-1 text-[12.5px] leading-[1.5] text-muted">{n.why}</p> : null}
                   </a>
                 </li>
               ))}
@@ -350,9 +423,9 @@ async function Report({ data, date, live, holdings }: { data: BriefData; date: s
           </Column>
         ) : null}
         <div className="flex min-w-0 flex-col gap-9">
-          {moneyRows.length > 0 || data.positioning.note ? (
+          {moneyRows.length > 0 || positioningNote ? (
             <Column title="Who moved money">
-              {data.positioning.note ? <p className="mb-2.5 text-pretty text-[12.5px] leading-[1.55] text-muted">{data.positioning.note}</p> : null}
+              {positioningNote ? <p className="mb-2.5 text-pretty text-[12.5px] leading-[1.55] text-muted">{positioningNote}</p> : null}
               <Moves rows={moneyRows} />
             </Column>
           ) : null}
@@ -372,7 +445,13 @@ async function Report({ data, date, live, holdings }: { data: BriefData; date: s
         </div>
       </div>
 
-      <p className="mt-10 text-[11px] leading-relaxed text-faint">Written by an AI model from what your sources said and did; the numbers are computed from your feed and market data. Not financial advice.</p>
+      {left > 0 ? (
+        <p className="mt-10 text-[11.5px] text-faint">
+          {left} {left === 1 ? "part" : "parts"} of today&apos;s brief only quoted sources you hid, so {left === 1 ? "it is" : "they are"} left out.{" "}
+          <Link href="/sources" className="underline decoration-line-strong underline-offset-2 hover:text-fg">Your sources</Link>
+        </p>
+      ) : null}
+      <p className={`${left > 0 ? "mt-3" : "mt-10"} text-[11px] leading-relaxed text-faint`}>Written by an AI model from what your sources said and did; the numbers are computed from your feed and market data. Not financial advice.</p>
     </article>
   );
 }
@@ -381,7 +460,7 @@ async function Report({ data, date, live, holdings }: { data: BriefData; date: s
  * One day's brief as a front page, with Today and a calendar to move between days. Today's also
  * carries the viewer's own holdings, which are written separately for each person.
  */
-export async function Briefs({ briefs, day, holdings }: { briefs: Brief[]; day: string | null; holdings: { initial: HoldingsBrief | null; hasWallet: boolean; canSave: boolean } }) {
+export async function Briefs({ briefs, day, holdings, held = [] }: { briefs: Brief[]; day: string | null; holdings: { initial: HoldingsBrief | null; hasWallet: boolean; canSave: boolean }; held?: string[] }) {
   if (briefs.length === 0) {
     return (
       <section className="panel h-full">
@@ -410,7 +489,7 @@ export async function Briefs({ briefs, day, holdings }: { briefs: Brief[]; day: 
       ) : null}
       <div className="day-stage">
         {current.data ? (
-          <Report data={current.data} date={current.brief_date} live={latest} holdings={latest ? <Holdings {...holdings} /> : null} />
+          <Report data={current.data} date={current.brief_date} live={latest} holdings={latest ? <Holdings {...holdings} /> : null} held={new Set(held)} />
         ) : (
           <article key={current.brief_date} className="day-enter max-w-[70ch] px-5 py-5 @[640px]:px-7">
             <Markdown text={current.content} />

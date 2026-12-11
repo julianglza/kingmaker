@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { viewAsMember } from "@/app/view-actions";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { ViewerSummary } from "@/lib/viewer";
 import { Avatar } from "./avatar";
@@ -74,13 +75,24 @@ export function AccountMenu({ me }: { me: ViewerSummary }) {
 
   if (me.kind === "local") {
     return (
-      <Link href="/profile" className="tap mx-2.5 mb-1 flex h-11 items-center gap-2.5 rounded-lg px-2 hover:bg-raised">
-        <Avatar seed="local" name="You" size={24} />
-        <span className="nav-label min-w-0 leading-tight">
-          <span className="block truncate text-[13px] font-medium">This device</span>
-          <span className="block truncate text-[11.5px] text-faint">No sign-in</span>
-        </span>
-      </Link>
+      <div className="mx-2.5 mb-1">
+        <Link href="/profile" className="tap flex h-11 items-center gap-2.5 rounded-lg px-2 hover:bg-raised">
+          <Avatar seed="local" name="You" size={24} />
+          <span className="nav-label min-w-0 leading-tight">
+            <span className="block truncate text-[13px] font-medium">This device</span>
+            <span className="block truncate text-[11.5px] text-faint">No sign-in</span>
+          </span>
+        </Link>
+        <button
+          onClick={async () => {
+            await viewAsMember(!me.previewing);
+            router.refresh();
+          }}
+          className="nav-label tap mt-0.5 flex h-8 w-full items-center rounded-lg px-2 text-[12px] text-faint hover:bg-raised hover:text-fg"
+        >
+          {me.previewing ? "Back to admin view" : "View as a member"}
+        </button>
+      </div>
     );
   }
 
@@ -128,10 +140,26 @@ export function AccountMenu({ me }: { me: ViewerSummary }) {
                 <MenuIcon d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0" />
                 Profile
               </Link>
-              <Link href="/settings" role="menuitem" className={ITEM} onClick={() => setOpen(false)}>
-                <MenuIcon d="M4 7h10m4 0h2M4 17h4m4 0h8M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM8 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z" />
-                Settings
-              </Link>
+              {me.admin ? (
+                <Link href="/settings" role="menuitem" className={ITEM} onClick={() => setOpen(false)}>
+                  <MenuIcon d="M4 7h10m4 0h2M4 17h4m4 0h8M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM8 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z" />
+                  Settings
+                </Link>
+              ) : null}
+              {me.canPreview ? (
+                <button
+                  role="menuitem"
+                  className={ITEM}
+                  onClick={async () => {
+                    setOpen(false);
+                    await viewAsMember(!me.previewing);
+                    router.refresh();
+                  }}
+                >
+                  <MenuIcon d={me.previewing ? "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" : "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"} />
+                  {me.previewing ? "Back to admin view" : "View as a member"}
+                </button>
+              ) : null}
               <div className="my-1 h-px bg-line" />
               <button role="menuitem" onClick={signOut} className={ITEM}>
                 <MenuIcon d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 16l4-4-4-4M19 12H9" />
@@ -150,6 +178,36 @@ function MenuIcon({ d }: { d: string }) {
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden>
       <path d={d} />
     </svg>
+  );
+}
+
+/**
+ * While the admin views the app as a member, a slim bar says so on every page, so a missing admin
+ * control is never mistaken for a bug, and it switches back in one click.
+ */
+export function PreviewBar({ me }: { me: ViewerSummary }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  if (!me.previewing) return null;
+  return (
+    <div className="sticky top-0 z-40 flex h-9 items-center justify-center gap-3 border-b border-accent/25 bg-accent-soft px-3 text-[12.5px] backdrop-blur-xl">
+      <span className="truncate text-fg">
+        <span className="sm:hidden">Viewing as a member</span>
+        <span className="hidden sm:inline">You are seeing the app as a member does.</span>
+      </span>
+      <button
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          await viewAsMember(false);
+          router.refresh();
+          setBusy(false);
+        }}
+        className="tap shrink-0 rounded-md px-2 py-0.5 font-medium text-accent hover:bg-accent/15 disabled:opacity-50"
+      >
+        Back to admin view
+      </button>
+    </div>
   );
 }
 

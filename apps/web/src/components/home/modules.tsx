@@ -106,9 +106,9 @@ function Feed() {
   const [saved, setCfg] = useConfig("feed", { filter: "all", sort: "recent" });
   // The tab once called Live trades is the Hyperliquid source now.
   const cfg = saved.filter === "trade" ? { ...saved, filter: "hyperliquid" } : saved;
-  const { data: main, loading } = useModule<FeedItem[]>("feed", {}, 45);
+  const { data: main, loading } = useModule<FeedItem[]>("feed", {}, 20);
   // Positions already open when tracking began are kept out of "For you" but listed under Hyperliquid.
-  const { data: trades } = useModule<FeedItem[]>("feed", { filter: "trades" }, 60);
+  const { data: trades } = useModule<FeedItem[]>("feed", { filter: "trades" }, 20);
   const data = useMemo(() => {
     if (!main) return undefined;
     const seen = new Set(main.map((r) => r.id));
@@ -392,7 +392,7 @@ interface CoinHit {
 function Watchlist() {
   const [cfg, setCfg] = useConfig("watchlist", { ids: "" });
   const custom = cfg.ids ? cfg.ids.split(",") : [];
-  const { data, loading } = useModule<WatchRow[]>("watchlist", cfg.ids ? { ids: cfg.ids } : {}, 30);
+  const { data, loading } = useModule<WatchRow[]>("watchlist", cfg.ids ? { ids: cfg.ids } : {}, 15);
   const [editing, setEditing] = useState(false);
   const [term, setTerm] = useState("");
   const [query, setQuery] = useState("");
@@ -506,7 +506,7 @@ function Watchlist() {
 // ── Most discussed ───────────────────────────────────────────────────────────
 
 function Discussed() {
-  const { data, loading } = useModule<WatchRow[]>("watchlist", {}, 60);
+  const { data, loading } = useModule<WatchRow[]>("watchlist", {}, 15);
   const grown = useGrown();
   const [hover, setHover] = useState<string | null>(null);
   const rows = (data ?? []).filter((a) => a.longs + a.shorts > 0).sort((a, b) => b.longs + b.shorts - (a.longs + a.shorts)).slice(0, 10);
@@ -740,7 +740,7 @@ function EtfFlows() {
 // ── Trader positions ─────────────────────────────────────────────────────────
 
 function Positions() {
-  const { data, loading } = useModule<Position[]>("positions", {}, 60);
+  const { data, loading } = useModule<Position[]>("positions", {}, 15);
   const grown = useGrown();
   const rows = data ?? [];
   const long = rows.filter((p) => p.direction === "long").reduce((n, p) => n + (p.sizeUsd ?? 0), 0);
@@ -1048,7 +1048,7 @@ function Scorecard() {
 
 function Chart() {
   const [cfg, setCfg] = useConfig("chart", { asset: "BTC" });
-  const { data } = useModule<WatchRow[]>("watchlist", {}, 60);
+  const { data } = useModule<WatchRow[]>("watchlist", {}, 15);
   const symbols = [...new Set(["BTC", "ETH", "SOL", "HYPE", ...(data ?? []).map((a) => a.symbol)])].slice(0, 30);
   return (
     <Frame
@@ -1067,7 +1067,8 @@ function Chart() {
   );
 }
 
-function AlertsModule() {
+/** Not offered on the home page while alerts are hidden (they are only shown in the app, never sent). */
+export function AlertsModule() {
   const { data, loading } = useModule<{ id: string; kind: string; payload: { title?: string; detail?: string; signalId?: string }; triggered_at: string }[]>("alerts", {}, 60);
   const now = useNow();
   return (
@@ -1110,6 +1111,5 @@ export const MODULES: Record<string, ModuleDef> = {
   movers: { title: "Movers", about: "Biggest gainers and losers, as a heat grid", component: Movers, w: 4, h: 8, minW: 2, minH: 5 },
   trending: { title: "Trending", about: "Most searched coins on CoinGecko", component: Trending, w: 3, h: 9, minW: 2, minH: 5 },
   sectors: { title: "Sectors", about: "Best and worst performing sectors today", component: Sectors, w: 3, h: 11, minW: 2, minH: 5 },
-  alerts: { title: "Alerts", about: "Alerts that fired, newest first", component: AlertsModule, w: 3, h: 8, minW: 2, minH: 4 },
   scorecard: { title: "Scorecard", about: "Hit rate and the best-performing sources", component: Scorecard, w: 3, h: 9, minW: 2, minH: 5 },
 };

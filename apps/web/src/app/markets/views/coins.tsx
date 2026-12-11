@@ -111,7 +111,7 @@ export function CoinsView({ initial }: { initial?: string } = {}) {
   const [universe, setUniverse] = useState<Universe>(initial === "pools" ? "pools" : "sources");
   const [preset, setPreset] = useState<Preset>("overview");
   const [q, setQ] = useState("");
-  const { data, loading, failed } = useModule<CoinRow[]>("coins", { universe: universe === "top" ? "top" : "sources" }, 120);
+  const { data, loading, failed } = useModule<CoinRow[]>("coins", { universe: universe === "top" ? "top" : "sources" }, 30);
   const router = useRouter();
   const now = useNow();
   const on = useGrown();

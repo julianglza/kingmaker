@@ -257,7 +257,7 @@ export function OverviewView({ onOpen }: { onOpen: (tab: "sectors" | "coins") =>
   const { data: perps, loading: perpsLoading } = useModule<Derivatives>("derivatives", {}, 300);
   const { data: stables, loading: stablesLoading } = useModule<Stablecoins>("stables", {}, 300);
   const { data: read, loading: readLoading } = useModule<SourcesRead>("read", {}, 120);
-  const { data: coins, loading: coinsLoading } = useModule<CoinRow[]>("coins", { universe: "sources" }, 120);
+  const { data: coins, loading: coinsLoading } = useModule<CoinRow[]>("coins", { universe: "sources" }, 30);
   const { data: board, loading: boardLoading } = useModule<SectorBoard>("sectors-board", {}, 600);
   const { data: trending, loading: trendingLoading } = useModule<Trending[]>("trending", {}, 600);
 

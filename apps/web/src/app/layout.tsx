@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AccountLayer, AccountMenu } from "@/components/account/menu";
+import { AccountLayer, AccountMenu, PreviewBar } from "@/components/account/menu";
 import { Mark, Nav } from "@/components/nav";
 import { summarize, viewer } from "@/lib/viewer";
 import "./globals.css";
@@ -17,6 +17,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#050506", width: "device-width", initialScale: 1 };
 
+async function SideNav({ account }: { account: React.ReactNode }) {
+  return <Nav account={account} admin={summarize(await viewer()).admin} />;
+}
+
 async function Account() {
   return <AccountMenu me={summarize(await viewer())} />;
 }
@@ -25,13 +29,17 @@ async function Layer() {
   return <AccountLayer me={summarize(await viewer())} />;
 }
 
+async function Preview() {
+  return <PreviewBar me={summarize(await viewer())} />;
+}
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
       <body className="min-h-full">
         {/* The nav reads the current path, which is only known per request. */}
         <Suspense fallback={null}>
-          <Nav
+          <SideNav
             account={
               <Suspense fallback={<div className="mx-2.5 mb-1 h-11" />}>
                 <Account />
@@ -43,6 +51,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Layer />
         </Suspense>
         <div className="with-nav">
+          <Suspense fallback={null}>
+            <Preview />
+          </Suspense>
           {/* Phones get a slim title bar; on desktop the sidebar carries the brand. */}
           <header className="sticky top-0 z-30 flex h-11 items-center gap-2 border-b border-line bg-bg/75 px-3 backdrop-blur-xl md:hidden">
             <Link href="/" className="tap flex items-center gap-2 text-fg">

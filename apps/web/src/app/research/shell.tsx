@@ -62,7 +62,18 @@ const BriefIcon = (
  * panels stay mounted, so a running answer or an open call survives folding. On phones the two are
  * tabs. A question sent from the brief opens the chat if it is folded away.
  */
-export function ResearchShell({ brief, suggestions, canAsk }: { brief: React.ReactNode; suggestions: string[]; canAsk: boolean }) {
+export function ResearchShell({
+  brief,
+  suggestions,
+  canAsk,
+  allowance = null,
+}: {
+  brief: React.ReactNode;
+  suggestions: string[];
+  canAsk: boolean;
+  /** Questions a member may still ask today; null when not limited. */
+  allowance?: { left: number; limit: number } | null;
+}) {
   const [width, setWidth] = useState(DEFAULT);
   const [mode, setModeState] = useState<Mode>("split");
   const [tab, setTab] = useState<"brief" | "ask">("brief");
@@ -195,7 +206,7 @@ export function ResearchShell({ brief, suggestions, canAsk }: { brief: React.Rea
       {/* The chat: its width is the one animated value. Folded, its content holds its width and fades under a rail. */}
       <div className={`chat-panel relative min-w-0 shrink-0 lg:w-[var(--chat-w)] lg:overflow-hidden ${tab === "ask" ? "h-[calc(100dvh-172px)] md:h-[calc(100dvh-80px)] lg:h-auto" : "max-lg:hidden"}`}>
         <div data-folded={mode === "read"} className={`fold-content h-full lg:w-[var(--chat-inner)] ${mode === "read" ? "lg:pointer-events-none lg:opacity-0" : "opacity-100"}`} inert={mode === "read" ? true : undefined}>
-          <Chat suggestions={suggestions} canAsk={canAsk} mode={mode} setMode={setMode} />
+          <Chat suggestions={suggestions} canAsk={canAsk} mode={mode} setMode={setMode} allowance={allowance} />
         </div>
         <div className="hidden lg:block">
           <Rail label="Ask" icon={ChatIcon} onOpen={() => setMode("split")} shown={mode === "read"} />

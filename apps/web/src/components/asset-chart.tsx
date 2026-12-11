@@ -103,7 +103,7 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
  */
 export function AssetChart({ asset, initialDays = 30, levels = [], focusTime, header = true, fill = false, height = 320, footer = false, aside }: { asset: string; initialDays?: number; levels?: ChartLevel[]; focusTime?: number; header?: boolean; fill?: boolean; height?: number; footer?: boolean; aside?: ReactNode }) {
   const [days, setDays] = useState(String(initialDays));
-  const { data, loading } = useModule<ChartData | null>("chart", { asset, days }, 180);
+  const { data, loading } = useModule<ChartData | null>("chart", { asset, days }, 30);
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<{ close: number; open: number } | null>(null);
   const [pins, setPins] = useState<Pin[]>([]);

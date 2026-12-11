@@ -1,10 +1,11 @@
 import "server-only";
 import { cacheLife } from "next/cache";
-import { charge } from "@app/core";
+import { chargeQuick } from "@app/core";
 import { fearGreedIndex, globalMarket, history, marketCapHistory, insights, markets, movers, news, ohlc, sectors, solanaTrendingPools, trendingCoins, type Market } from "./cg";
 import { getDb, query } from "./db";
 import { feed, marks, overview, signal, sourceStats, trackedAssets, type FeedFilter, type SignalRow } from "./queries";
 import { findPair } from "./pairs";
+import { hiddenSources, shown } from "./visibility";
 import type { FeedItem, Position, WatchRow } from "./types";
 
 const DAY = 86_400_000;
@@ -142,6 +143,7 @@ export async function feedItems(filter: FeedFilter, limit: number, extra: { asse
       headline: r.headline,
       leverage: r.leverage,
       calledAt: new Date(r.called_at).toISOString(),
+      timeEstimated: r.time_estimated === true,
       entry: r.entry_price,
       wants: r.outcome === "waiting" ? r.stated_entry : null,
       now: market?.current_price ?? null,
@@ -286,14 +288,25 @@ export async function signalDetail(id: string) {
   };
 }
 
+/**
+ * Tracked traders' open positions, at the live CoinGecko price: the return is worked out from the
+ * entry and the price now, not the last mark the worker saved, so it moves even between refreshes.
+ */
 export async function positions(): Promise<Position[]> {
-  return query<Position>(
+  const rows = await query<Position & { coingecko_id: string | null }>(
     `select s.id, src.id as "sourceId", src.name as trader, src.avatar_url as avatar, s.asset_text as market, s.direction,
             s.leverage::float8 as leverage, s.size_usd::float8 as "sizeUsd", s.entry_price::float8 as entry,
-            s.return_pct::float8 as "returnPct"
-       from signals s join sources src on src.id = s.source_id
-      where s.origin = 'trade' and s.outcome = 'open' order by s.size_usd desc nulls last limit 30`,
+            s.return_pct::float8 as "returnPct", a.coingecko_id
+       from signals s join sources src on src.id = s.source_id left join assets a on a.id = s.asset_id
+      where s.origin = 'trade' and s.outcome = 'open' and ${shown(1, "src", null)}
+      order by s.size_usd desc nulls last limit 30`,
+    [await hiddenSources()],
   );
+  const live = new Map((await markets([...new Set(rows.map((r) => r.coingecko_id).filter((id): id is string => !!id))]).catch(() => [] as Market[])).map((m) => [m.id, m.current_price]));
+  return rows.map(({ coingecko_id, ...r }) => {
+    const now = coingecko_id ? live.get(coingecko_id) : null;
+    return now && r.entry ? { ...r, returnPct: (r.direction === "short" ? -1 : 1) * (now / r.entry - 1) * 100 } : r;
+  });
 }
 
 const LEADER_DAYS = [1, 7, 30, 3650];
@@ -309,11 +322,11 @@ export async function leaderboard(side: string, count: number, days: number, lev
        left join sources p on p.id = s.speaker_source_id
       where s.status = 'active' and s.type = 'call' and s.entry_price is not null and not coalesce((s.asset_hint->>'preexisting')::boolean, false)
         and s.direction in ('long', 'short') and s.outcome in ('open', 'hit', 'miss')
-        and not src.muted and not coalesce(p.muted, false)
+        and ${shown(2)}
         and s.called_at > now() - $1 * interval '1 day'
       order by s.called_at desc
       limit 150`,
-    [window],
+    [window, await hiddenSources()],
   );
   if (picks.length === 0) return [];
   // Ranked on the live figure, which is what each row shows, so it holds between marks too.
@@ -350,7 +363,7 @@ export async function scorecard() {
 async function hyperdash<T>(operation: string, credits: number, path: string): Promise<T | null> {
   const key = process.env.HYPERDASH_API_KEY;
   if (!key) return null;
-  if (await charge(await getDb(), "hyperdash", operation, credits, {}, { path, from: "web" })) return null;
+  if (await chargeQuick(await getDb(), "hyperdash", operation, credits, {}, { path, from: "web" })) return null;
   const res = await fetch(`https://data.hyperdash.com${path}`, { headers: { authorization: `Bearer ${key}` } });
   return res.ok ? ((await res.json()) as T) : null;
 }

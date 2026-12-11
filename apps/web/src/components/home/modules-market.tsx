@@ -274,7 +274,7 @@ function CoinBody({ data }: { data: CoinCard }) {
 
 function Coin() {
   const [cfg, setCfg] = useConfig("coin", { asset: "BTC" });
-  const { data: watch } = useModule<WatchRow[]>("watchlist", {}, 60);
+  const { data: watch } = useModule<WatchRow[]>("watchlist", {}, 15);
   const { data, loading } = useModule<CoinCard | null>("coin", { asset: cfg.asset }, 120);
   const symbols = [...new Set(["BTC", "ETH", "SOL", "HYPE", cfg.asset, ...(watch ?? []).map((a) => a.symbol)])].slice(0, 31);
   return (

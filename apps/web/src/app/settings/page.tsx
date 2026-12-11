@@ -1,9 +1,8 @@
 import { Suspense } from "react";
-import { SignInCard, WaitlistCard } from "@/components/account/gate";
+import { redirect } from "next/navigation";
 import { PageHeader, Skeleton } from "@/components/ui";
 import { members } from "@/lib/account";
-import { canSave, isAdmin, viewer } from "@/lib/viewer";
-import { Events, Rules } from "./alerts";
+import { isAdmin, viewer } from "@/lib/viewer";
 import { People } from "./people";
 import { Spend } from "./spend";
 
@@ -25,31 +24,23 @@ async function PeopleList() {
   return <People rows={await members()} />;
 }
 
+/**
+ * The admin's settings: spend limits and the people who signed up. Alerts are hidden for now: they
+ * only show inside the app and are never sent, so they would look broken. Anyone else is sent to
+ * their profile.
+ */
 async function Body() {
   const v = await viewer();
-  if (v.kind === "guest") return <SignInCard title="Your alerts live here" body="Sign in to get told when a source makes a call, a price crosses a level, or a call resolves." />;
-  if (!canSave(v)) return <WaitlistCard />;
+  if (!isAdmin(v)) redirect("/profile");
   return (
     <>
-      <Section title="Alerts">
-        <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <Suspense fallback={<Skeleton rows={1} height={200} />}>
-            <Rules />
-          </Suspense>
-          <Suspense fallback={<Skeleton rows={1} height={200} />}>
-            <Events />
-          </Suspense>
-        </div>
+      <Section title="Limits">
+        <Suspense fallback={<Skeleton rows={1} height={130} />}>
+          <Spend />
+        </Suspense>
       </Section>
-      {isAdmin(v) ? (
-        <Section title="Limits" note="Admin">
-          <Suspense fallback={<Skeleton rows={1} height={130} />}>
-            <Spend />
-          </Suspense>
-        </Section>
-      ) : null}
-      {v.kind === "user" && v.admin ? (
-        <Section title="People" note="Admin">
+      {v.kind === "user" ? (
+        <Section title="People">
           <Suspense fallback={<Skeleton rows={1} height={130} />}>
             <PeopleList />
           </Suspense>

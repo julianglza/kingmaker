@@ -1,6 +1,7 @@
 import "server-only";
 import { latestHoldingsBrief } from "./brief-holdings";
 import { query } from "./db";
+import { hiddenSourcesFor, shown } from "./visibility";
 import { readPortfolio, type Token } from "./wallet";
 
 /** One coin the person holds, across every wallet, with what the feed and tracked money say on it. */
@@ -63,10 +64,10 @@ export async function holdingsBoard(owner: string | null, canSave: boolean): Pro
           `select a.coingecko_id as coin, upper(a.symbol) as symbol, s.type, s.direction, s.origin = 'trade' as trade, s.size_usd::float8 as size_usd
              from signals s join assets a on a.id = s.asset_id join sources src on src.id = s.source_id
              left join sources p on p.id = s.speaker_source_id
-            where s.status = 'active' and not src.muted and not coalesce(p.muted, false)
+            where s.status = 'active' and ${shown(3)}
               and (s.origin = 'trade' and s.outcome = 'open' or s.origin <> 'trade' and s.called_at > now() - interval '14 days')
               and (a.coingecko_id = any($1::text[]) or (a.coingecko_id is null and upper(a.symbol) = any($2::text[])))`,
-          [ids, tickers],
+          [ids, tickers, await hiddenSourcesFor(owner)],
         )
       : [];
   const notes = new Map((brief?.brief.covered ?? []).map((c) => [c.key, c]));

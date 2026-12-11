@@ -1,8 +1,9 @@
 import { Suspense } from "react";
-import { latestHoldingsBrief } from "@/lib/brief-holdings";
+import { heldCoins, latestHoldingsBrief } from "@/lib/brief-holdings";
 import { query } from "@/lib/db";
 import { latestBriefs } from "@/lib/queries";
 import { suggestionsFrom } from "@/lib/research";
+import { questionAllowance } from "@/lib/ai-limits";
 import { canSave, ownerOf, viewer } from "@/lib/viewer";
 import { Briefs } from "./brief";
 import { ResearchShell } from "./shell";
@@ -27,19 +28,22 @@ async function Research({ searchParams }: { searchParams: Promise<{ day?: string
   const [{ day }, v, briefs] = await Promise.all([searchParams, viewer(), latestBriefs(14)]);
   const saver = canSave(v);
   const owner = ownerOf(v);
-  const [wallets, holdings] = saver
+  const [wallets, holdings, allowance, held] = saver
     ? await Promise.all([
         query<{ n: number }>(`select count(*)::int as n from wallets where user_id is not distinct from $1 and network in ('solana', 'ethereum')`, [owner]),
         latestHoldingsBrief(owner),
+        questionAllowance(v),
+        heldCoins(owner),
       ])
-    : [[{ n: 0 }], null];
+    : [[{ n: 0 }], null, null, [] as string[]];
   const hasWallet = (wallets[0]?.n ?? 0) > 0;
   const today = briefs[0]?.data ?? null;
   return (
     <ResearchShell
       canAsk={saver}
+      allowance={allowance && allowance.limit !== null ? { left: allowance.left ?? 0, limit: allowance.limit } : null}
       suggestions={suggestionsFrom(today, hasWallet)}
-      brief={<Briefs briefs={briefs} day={day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null} holdings={{ initial: holdings?.brief ?? null, hasWallet, canSave: saver }} />}
+      brief={<Briefs briefs={briefs} day={day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null} holdings={{ initial: holdings?.brief ?? null, hasWallet, canSave: saver }} held={hasWallet ? held : []} />}
     />
   );
 }

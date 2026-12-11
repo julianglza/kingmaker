@@ -18,7 +18,8 @@ const CHECKPOINT: Record<string, string> = { "1h": "1h", "24h": "24h", "7d": "7d
  * The one number a row shows: how right it has been since it was posted, in its own direction.
  * A call shows its return (times its leverage); a take shows the move of what it is about, flipped
  * for a bearish one, so green always means the market went their way. A neutral take has no way
- * to be right, so it shows the plain move, in grey. Null when there is nothing to price.
+ * to be right, so it shows the plain move: green when the asset rose since, red when it fell.
+ * Null when there is nothing to price.
  */
 export function rowFigure(item: FeedItem): number | null {
   const sided = item.direction === "long" || item.direction === "short";
@@ -27,9 +28,9 @@ export function rowFigure(item: FeedItem): number | null {
   return item.direction === "short" ? -item.movePct : item.movePct;
 }
 
-/** Green or red by sign; grey for a neutral take, and for anything that rounds to 0.0%. */
-function figureTone(n: number | null, item: FeedItem): string {
-  if (n === null || Math.abs(n) < 0.05 || (item.kind === "take" && item.direction === "neutral")) return "text-muted";
+/** Green or red by sign, a neutral take's plain move included; grey only for what rounds to 0.0%. */
+function figureTone(n: number | null, _item: FeedItem): string {
+  if (n === null || Math.abs(n) < 0.05) return "text-muted";
   return n > 0 ? "text-up" : "text-down";
 }
 
@@ -49,6 +50,12 @@ export function openCall(id: string, sourceId?: string) {
 }
 
 /** How long a call has been running, as "4h", "3d" or "45m". */
+/** How long ago the call was made; "≈" when its time was placed from a recap of the live it was said in. */
+function CalledAgo({ item, now }: { item: FeedItem; now: number }) {
+  if (!item.timeEstimated) return <>{ago(item.calledAt, now)}</>;
+  return <span title="Said live; the time is estimated from the stream's recap">≈{ago(item.calledAt, now)}</span>;
+}
+
 function elapsed(seconds: number): string {
   return seconds < 3600 ? `${Math.max(1, Math.round(seconds / 60))}m` : horizon(seconds);
 }
@@ -281,7 +288,7 @@ export function Opened({ item, now, nested = false, bare = false }: { item: Feed
         {item.sourceUrl && !nested && !(item.platform === "x" && post) ? (
           <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="tap ml-auto inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
             <PlatformLogo platform={item.platform} size={12} />
-            {item.platform === "x" ? "View on X" : item.platform === "hyperliquid" ? "Wallet on Hyperliquid" : item.platform === "youtube" ? "Watch the moment" : "Read the original"} ↗
+            {item.platform === "x" ? "View on X" : item.platform === "hyperliquid" ? "Wallet on Hyperliquid" : item.platform === "youtube" ? "Watch the moment" : item.platform === "podcast" ? "Listen to the episode" : "Read the original"} ↗
           </a>
         ) : null}
       </div>
@@ -363,7 +370,7 @@ export function FeedGroup({ items, now, index = 0, openId = null, fresh = false 
             <span className="min-w-0 shrink truncate text-[13.5px] leading-5 text-faint">
               {head.context} ·{" "}
               <OriginalLink url={head.sourceUrl} platform={head.platform}>
-                {ago(head.calledAt, now)}
+                <CalledAgo item={head} now={now} />
               </OriginalLink>
             </span>
             {head.platform ? (
@@ -514,7 +521,7 @@ export function FeedRow({ item, now, index = 0, forceOpen = false, nested = fals
               <span className="min-w-0 shrink truncate text-[13.5px] leading-5 text-faint">
                 {item.context} ·{" "}
                 <OriginalLink url={item.sourceUrl} platform={item.platform}>
-                  {ago(item.calledAt, now)}
+                  <CalledAgo item={item} now={now} />
                 </OriginalLink>
               </span>
               {/* Where it was published; it opens the post, the moment in the episode, or the wallet. */}

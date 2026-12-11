@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { holdingsBrief, latestHoldingsBrief } from "@/lib/brief-holdings";
+import { memberAiOpen } from "@/lib/ai-limits";
 import { canSave, ownerOf, viewer, writer } from "@/lib/viewer";
 
 /** Today's holdings brief for the viewer, as last written. Guests have none. */
@@ -11,14 +12,15 @@ export async function GET() {
 }
 
 /**
- * Bring today's holdings brief up to date: reads the viewer's wallets and reuses today's brief when
- * the holdings are the same, otherwise writes a new one (paid, budget-guarded, a few a day at most).
+ * Today's holdings brief with the wallet as it is now. The notes are written once a day, the first
+ * time this is called that day (paid, budget-guarded); later calls only re-read the wallets.
  */
 export async function POST() {
   const { v, deny } = await writer("Sign in to see your holdings in the brief.");
   if (deny) return deny;
   try {
-    const result = await holdingsBrief(ownerOf(v));
+    // Members together keep to a share of the day's Claude budget; past it, no new notes are written.
+    const result = await holdingsBrief(ownerOf(v), { write: await memberAiOpen(v) });
     return Response.json(result);
   } catch (err) {
     const message = err instanceof Anthropic.AuthenticationError ? "Claude rejected the API key, so your holdings could not be written." : err instanceof Error ? err.message : "Could not write the holdings brief.";

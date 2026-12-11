@@ -3,6 +3,7 @@ import { cacheLife } from "next/cache";
 import { cg, markets, solanaTokens } from "./cg";
 import { query } from "./db";
 import { chainBalances, EVM_CHAINS, isEvmAddress } from "./evm";
+import { shown } from "./visibility";
 
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
@@ -183,7 +184,7 @@ async function evmHoldings(address: string): Promise<Token[]> {
  * that ticker has no id of its own either, so a memecoin sharing a ticker with a large coin is not
  * credited with the large coin's calls.
  */
-export async function callsOn(tokens: Token[], days = 90): Promise<WalletCall[]> {
+export async function callsOn(tokens: Token[], days = 90, hidden: string[] = []): Promise<WalletCall[]> {
   const ids = [...new Set(tokens.map((t) => t.coingeckoId).filter((id): id is string => !!id))];
   const tickers = [...new Set(tokens.filter((t) => !t.coingeckoId).map((t) => t.symbol.toUpperCase()))];
   if (ids.length === 0 && tickers.length === 0) return [];
@@ -192,19 +193,19 @@ export async function callsOn(tokens: Token[], days = 90): Promise<WalletCall[]>
             a.symbol, a.coingecko_id, coalesce(p.name, src.name) as who
        from signals s join assets a on a.id = s.asset_id join sources src on src.id = s.source_id
        left join sources p on p.id = s.speaker_source_id
-      where s.status = 'active' and not src.muted and s.called_at > now() - $3 * interval '1 day'
+      where s.status = 'active' and ${shown(4)} and s.called_at > now() - $3 * interval '1 day'
         and (a.coingecko_id = any($1::text[]) or (a.coingecko_id is null and upper(a.symbol) = any($2::text[])))
       order by s.called_at desc limit 60`,
-    [ids, tickers, days],
+    [ids, tickers, days, hidden],
   );
 }
 
 /** Balances of one wallet, Solana or EVM, priced, with the calls our sources made on what it holds. Read-only. */
-export async function readWallet(address: string): Promise<WalletRead> {
+export async function readWallet(address: string, hidden: string[] = []): Promise<WalletRead> {
   const network = networkOf(address);
   if (!network) throw new Error("That is not a Solana or EVM address.");
   const tokens = network === "solana" ? await solanaHoldings(address) : await evmHoldings(address);
-  return { address, network, tokens, calls: await callsOn(tokens) };
+  return { address, network, tokens, calls: await callsOn(tokens, 90, hidden) };
 }
 
 /** The wallet whose holdings are shown: the primary one, else the most recent. */
