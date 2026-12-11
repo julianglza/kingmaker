@@ -1,0 +1,21 @@
+# The always-on worker: fetches sources on their schedules, reads them with Claude, prices and marks
+# calls, writes the daily brief, and runs any refresh asked for in the app. Settings come from the
+# host's environment variables (see docs/DEPLOY.md), never from a file in the image.
+FROM node:22-slim
+WORKDIR /app
+ENV NODE_ENV=production
+
+COPY package.json package-lock.json ./
+COPY packages/core/package.json packages/core/
+COPY apps/worker/package.json apps/worker/
+COPY apps/web/package.json apps/web/
+# The worker runs its TypeScript through tsx, a dev dependency, so dev dependencies are installed too.
+RUN npm ci --include=dev --workspace @app/worker --include-workspace-root && npm cache clean --force
+
+COPY tsconfig.json ./
+COPY packages ./packages
+COPY apps/worker ./apps/worker
+COPY supabase ./supabase
+COPY certs ./certs
+
+CMD ["npm", "run", "worker"]

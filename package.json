@@ -12,7 +12,7 @@
   "scripts": {
     "cli": "tsx apps/worker/src/cli.ts",
     "db:migrate": "tsx apps/worker/src/cli.ts migrate",
-    "worker": "tsx apps/worker/src/cli.ts run",
+    "worker": "tsx apps/worker/src/cli.ts serve",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "web": "npm run dev -w @app/web",

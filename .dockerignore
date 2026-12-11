@@ -1,0 +1,10 @@
+.env
+.env.*
+.git
+.claude
+.data
+node_modules
+**/node_modules
+apps/web/.next
+apps/worker/eval/private
+*.log
