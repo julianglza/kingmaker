@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { PageHeader, Skeleton } from "@/components/ui";
-import { members } from "@/lib/account";
+import { members, waitlistEntries } from "@/lib/account";
 import { isAdmin, viewer } from "@/lib/viewer";
-import { People } from "./people";
+import { People, Waitlist } from "./people";
 import { Spend } from "./spend";
 
 export const metadata = { title: "Settings" };
@@ -21,7 +21,13 @@ function Section({ title, note, children }: { title: string; note?: string; chil
 }
 
 async function PeopleList() {
-  return <People rows={await members()} />;
+  const [rows, waitlist] = await Promise.all([members(), waitlistEntries()]);
+  return (
+    <div className="flex flex-col gap-4">
+      <People rows={rows} />
+      <Waitlist rows={waitlist} />
+    </div>
+  );
 }
 
 /**

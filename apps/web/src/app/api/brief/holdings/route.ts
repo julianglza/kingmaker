@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { holdingsBrief, latestHoldingsBrief } from "@/lib/brief-holdings";
 import { memberAiOpen } from "@/lib/ai-limits";
 import { canSave, ownerOf, viewer, writer } from "@/lib/viewer";
+import { publicMessage } from "@/lib/errors";
 
 /** Today's holdings brief for the viewer, as last written. Guests have none. */
 export async function GET() {
@@ -23,7 +24,7 @@ export async function POST() {
     const result = await holdingsBrief(ownerOf(v), { write: await memberAiOpen(v) });
     return Response.json(result);
   } catch (err) {
-    const message = err instanceof Anthropic.AuthenticationError ? "Claude rejected the API key, so your holdings could not be written." : err instanceof Error ? err.message : "Could not write the holdings brief.";
+    const message = err instanceof Anthropic.AuthenticationError ? "Claude rejected the API key, so your holdings could not be written." : publicMessage(err, "Could not write the holdings brief.");
     return Response.json({ error: message }, { status: 502 });
   }
 }

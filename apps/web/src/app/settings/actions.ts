@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
-import { setAccess } from "@/lib/account";
+import { inviteFromWaitlist, setAccess } from "@/lib/account";
 import { setBudgetLimits } from "@/lib/sources";
 import { canSave, isAdmin, ownerOf, viewer } from "@/lib/viewer";
 
@@ -70,4 +70,11 @@ export async function setMemberAccess(userId: string, access: "active" | "waitli
   await setAccess(userId, access);
   revalidatePath("/settings");
   return true;
+}
+
+/** Invite an address from the waitlist. Admin only. */
+export async function inviteWaitlisted(id: string): Promise<void> {
+  if (!isAdmin(await viewer())) return;
+  await inviteFromWaitlist(id);
+  revalidatePath("/settings");
 }

@@ -11,7 +11,7 @@ import { Segmented, Tabs } from "../segmented";
 import { AssetIcon, Avatar, Empty, Pill, SinceCallChart, Skeleton, Sparkline } from "../ui";
 import { FeedGroup, FeedRow, openCall, rowFigure } from "./feed-row";
 import { Frame, useConfig, useNow, type ModuleDef } from "./frame";
-import { useModule } from "./use-module";
+import { useModule, useSeeded } from "./use-module";
 
 /** True one frame after mount, so bars and rings can grow from zero with a CSS transition. */
 function useGrown(): boolean {
@@ -167,7 +167,8 @@ function Feed() {
     const scored = list.map((g) => [g, groupReturn(g)] as const);
     return [...scored.filter(([, r]) => r !== null).sort((a, b) => b[1]! - a[1]!), ...scored.filter(([, r]) => r === null)].map(([g]) => g);
   }, [rows, cfg.sort]);
-  const tabs = FEED_FILTERS.map((f) => ({ ...f, count: loading ? undefined : all.filter((r) => match(f.value, r)).length }));
+  const seededCounts = useSeeded<Record<string, number>>("feed:counts");
+  const tabs = FEED_FILTERS.map((f) => ({ ...f, count: loading ? undefined : (seededCounts?.[f.value] ?? all.filter((r) => match(f.value, r)).length) }));
   const ids = useMemo(() => main?.map((r) => r.id), [main]);
   const { fresh, clear } = useArrivals(ids);
   const top = useRef<HTMLDivElement>(null);

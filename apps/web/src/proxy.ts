@@ -1,10 +1,34 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isPrivate, OPEN_PATHS, pathIn, WAITING_PATHS } from "@/lib/access";
+import { getDb } from "@/lib/db";
 import { authEnabled, SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/config";
+
+/** Whether a signed-in person may use the app, kept briefly so each page does not ask the database again. */
+const LET_IN_MS = 30_000;
+const letInCache = new Map<string, { ok: boolean; until: number }>();
+
+async function letIn(userId: string): Promise<boolean> {
+  const now = Date.now();
+  const known = letInCache.get(userId);
+  if (known && known.until > now) return known.ok;
+  const { rows } = await (await getDb()).query<{ ok: boolean }>(
+    `select (role = 'admin' or access = 'active') as ok from profiles where user_id = $1`,
+    [userId],
+  );
+  // No profile yet: someone signing in for the first time, whose profile the waitlist page creates.
+  const ok = rows[0]?.ok === true;
+  letInCache.set(userId, { ok, until: now + LET_IN_MS });
+  if (letInCache.size > 5_000) for (const [k, v] of letInCache) if (v.until < now) letInCache.delete(k);
+  return ok;
+}
 
 /**
  * Keeps the sign-in session fresh: an expired access token is renewed here, before the page reads
  * it, and the new cookies go out with the response. Does nothing when sign-in is not set up.
+ *
+ * Before launch (see isPrivate), it is also the gate: anyone who is not the admin or
+ * let in is sent to the waitlist page, and the data endpoints answer them with a refusal.
  */
 export async function proxy(request: NextRequest) {
   if (!authEnabled) return NextResponse.next();
@@ -19,8 +43,26 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  await supabase.auth.getClaims();
-  return response;
+  const { data } = await supabase.auth.getClaims();
+  if (!isPrivate()) return response;
+
+  const path = request.nextUrl.pathname;
+  if (pathIn(path, OPEN_PATHS)) return response;
+  const claims = data?.claims;
+  const userId = claims?.sub && claims.role === "authenticated" ? claims.sub : null;
+  if (userId && pathIn(path, WAITING_PATHS)) return response;
+  if (userId && (await letIn(userId).catch(() => false))) return response;
+
+  if (path.startsWith("/api/")) {
+    return NextResponse.json({ error: "Kingmaker isn't open yet." }, { status: 401 });
+  }
+  const to = request.nextUrl.clone();
+  to.pathname = "/waitlist";
+  to.search = "";
+  const redirect = NextResponse.redirect(to);
+  // A renewed session still has to reach the browser.
+  for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
+  return redirect;
 }
 
 export const config = {

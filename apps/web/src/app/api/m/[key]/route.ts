@@ -1,14 +1,14 @@
-import { alertEvents, latestBriefs, type FeedFilter } from "@/lib/queries";
+import { alertEvents, type FeedFilter } from "@/lib/queries";
 import { holdingsBoard } from "@/lib/holdings-board";
 import { canSave, ownerOf, viewer } from "@/lib/viewer";
-import { latestHoldingsBrief } from "@/lib/brief-holdings";
-import { storiesOf } from "@/lib/brief-shape";
 import { coinCard, derivatives, rwa, screener, sectorCoins, stablecoins, treasuries } from "@/lib/market";
 import { searchCoins } from "@/lib/cg";
 import { coinScreener, sourcesRead } from "@/lib/screener";
 import { sectorBoard } from "@/lib/sectors";
 import { stablecoinCapital, tokenizedCapital, treasuryCapital } from "@/lib/capital";
 import { liquidations, signalDetail, assetChart, etfFlows, fearGreedIndex, feedItems, funding, leaderboard, globalMarket, insights, movers, news, positions, scorecard, sectors, solanaTrendingPools, trendingCoins, watchlist } from "@/lib/modules";
+import { publicMessage } from "@/lib/errors";
+import { briefGist } from "@/lib/brief-gist";
 
 /** Data for one home module. Each module fetches its own, so the page never waits on the slowest. */
 export async function GET(request: Request, { params }: { params: Promise<{ key: string }> }) {
@@ -35,36 +35,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
           const term = (q.get("q") ?? "").trim().slice(0, 40);
           return term.length < 2 ? [] : searchCoins(term);
         }
-        case "brief": {
-          // The home module needs only the gist: headline, three lines, the day's numbers, and the
-          // viewer's own holdings line when they have one.
-          const v = await viewer();
-          const [latest, mine] = await Promise.all([latestBriefs(1).then((b) => b[0]), canSave(v) ? latestHoldingsBrief(ownerOf(v)) : null]);
-          if (!latest) return null;
-          const d = latest.data;
-          const holdings = mine?.brief
-            ? {
-                line: mine.brief.line,
-                tokens: [...mine.brief.covered, ...mine.brief.uncovered]
-                  .sort((a, b) => (b.valueUsd ?? 0) - (a.valueUsd ?? 0))
-                  .slice(0, 4)
-                  .map((t) => ({ symbol: t.symbol, change24h: t.change24h, longs: t.longs, shorts: t.shorts })),
-              }
-            : null;
-          const stats = d?.stats;
-          return {
-            date: latest.brief_date,
-            headline: d?.headline ?? latest.title,
-            bullets: d?.bullets ?? [],
-            // Briefs before v3 have only a paragraph.
-            summary: d?.bullets?.length ? "" : (d?.summary ?? latest.content.slice(0, 400)),
-            pulse: stats ? { longs: stats.longs, shorts: stats.shorts, moneyLong: stats.traderLongUsd, moneyShort: stats.traderShortUsd } : null,
-            stories: d
-              ? storiesOf(d).map((x) => ({ title: x.title, kind: x.kind, asset: x.asset, card: x.card ?? x.note, longs: x.long_ids.length, shorts: x.short_ids.length }))
-              : [],
-            holdings,
-          };
-        }
+        case "brief":
+          return briefGist(await viewer());
         case "trending":
           return trendingCoins();
         case "movers":
@@ -126,6 +98,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
     if (data === undefined) return Response.json({ error: "Unknown module" }, { status: 404 });
     return Response.json(data);
   } catch (err) {
-    return Response.json({ error: err instanceof Error ? err.message : "Failed" }, { status: 500 });
+    return Response.json({ error: publicMessage(err, "Couldn't load this right now.") }, { status: 500 });
   }
 }

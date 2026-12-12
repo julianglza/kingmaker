@@ -4,6 +4,7 @@ import { cg, markets, solanaTokens } from "./cg";
 import { query } from "./db";
 import { chainBalances, EVM_CHAINS, isEvmAddress } from "./evm";
 import { shown } from "./visibility";
+import { ShownError } from "./errors";
 
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
@@ -156,7 +157,7 @@ async function evmCoins(): Promise<EvmCoin[]> {
 
 async function evmHoldings(address: string): Promise<Token[]> {
   const coins = await evmCoins();
-  if (coins.length === 0) throw new Error("Token prices are unavailable right now, so the wallet can't be read.");
+  if (coins.length === 0) throw new ShownError("Token prices are unavailable right now, so the wallet can't be read.");
   const byId = new Map(coins.map((c) => [c.id, c]));
   const results = await Promise.allSettled(
     EVM_CHAINS.map(async (chain) => {
@@ -174,7 +175,7 @@ async function evmHoldings(address: string): Promise<Token[]> {
     }),
   );
   const tokens = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-  if (tokens.length === 0 && results.every((r) => r.status === "rejected")) throw new Error("The EVM networks didn't answer. Try again in a moment.");
+  if (tokens.length === 0 && results.every((r) => r.status === "rejected")) throw new ShownError("The EVM networks didn't answer. Try again in a moment.");
   return finish(tokens);
 }
 
@@ -203,7 +204,7 @@ export async function callsOn(tokens: Token[], days = 90, hidden: string[] = [])
 /** Balances of one wallet, Solana or EVM, priced, with the calls our sources made on what it holds. Read-only. */
 export async function readWallet(address: string, hidden: string[] = []): Promise<WalletRead> {
   const network = networkOf(address);
-  if (!network) throw new Error("That is not a Solana or EVM address.");
+  if (!network) throw new ShownError("That is not a Solana or EVM address.");
   const tokens = network === "solana" ? await solanaHoldings(address) : await evmHoldings(address);
   return { address, network, tokens, calls: await callsOn(tokens, 90, hidden) };
 }

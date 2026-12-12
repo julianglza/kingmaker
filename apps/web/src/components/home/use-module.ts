@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 const cache = new Map<string, unknown>();
 const raw = new Map<string, string>();
@@ -31,15 +31,28 @@ export function reloadModules(): void {
 }
 
 /**
+ * Data handed to modules instead of fetched, by module key ("feed", "watchlist"…; a feed filter as
+ * "feed:trades"). Used to show real modules in a still preview where the data endpoints are closed.
+ */
+const Seed = createContext<Record<string, unknown> | null>(null);
+export const ModuleSeed = Seed.Provider;
+/** A value given by the seed under this key, if there is one (the waitlist preview); never set in the app. */
+export function useSeeded<T>(key: string): T | undefined {
+  return useContext(Seed)?.[key] as T | undefined;
+}
+
+/**
  * Data for one module. Shows what it already has at once, then refreshes in the background, so
  * switching views and re-opening the page never shows a blank panel.
  */
 export function useModule<T>(key: string, params: Record<string, string> = {}, refreshSeconds = 120): { data: T | undefined; loading: boolean; failed: boolean } {
+  const seed = useContext(Seed);
   const search = new URLSearchParams(params).toString();
   const url = `/api/m/${key}${search ? `?${search}` : ""}`;
   const [state, setState] = useState<{ url: string; data: T | undefined; failed: boolean }>({ url, data: cache.get(url) as T | undefined, failed: false });
 
   useEffect(() => {
+    if (seed) return;
     let live = true;
     const run = () =>
       load(url)
@@ -54,7 +67,12 @@ export function useModule<T>(key: string, params: Record<string, string> = {}, r
       clearInterval(timer);
       window.removeEventListener("kingmaker:reload", run);
     };
-  }, [url, refreshSeconds]);
+  }, [url, refreshSeconds, seed]);
+
+  if (seed) {
+    const value = (params.filter ? seed[`${key}:${params.filter}`] : undefined) ?? seed[key];
+    return { data: value as T | undefined, loading: false, failed: value === undefined };
+  }
 
   const data = state.url === url ? state.data : (cache.get(url) as T | undefined);
   return { data, loading: data === undefined && !state.failed, failed: state.failed && data === undefined };

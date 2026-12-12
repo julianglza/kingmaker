@@ -922,3 +922,20 @@ html[data-day-pending] .day-stage {
 html[data-day-dir] .day-enter :is(.stagger, .settle, .rise, .grow-in, .grow-x, .reveal-x, .fear-dot, .call-rise) {
   animation: none;
 }
+
+/* The waitlist page's phone preview of the feed: only what reads at that size. The tabs, each row's
+   source caption and time, and the small chart are left out; names, platform logos, coins and
+   figures stay. */
+.preview-phone [role="tablist"],
+.preview-phone [role="tablist"] + button,
+.preview-phone .shrink.truncate.text-faint,
+.preview-phone span.w-\[80px\] {
+  display: none;
+}
+
+/* While the waitlist page covers the app, the page behind it can't scroll or bounce. */
+html:has(.waitlist-page),
+html:has(.waitlist-page) body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}

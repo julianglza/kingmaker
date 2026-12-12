@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import { canSave, ownerOf, viewer } from "@/lib/viewer";
 import { hiddenSources } from "@/lib/visibility";
 import { networkOf, readWallet } from "@/lib/wallet";
+import { publicMessage } from "@/lib/errors";
 
 /**
  * Read-only: a Solana or EVM wallet's holdings matched against the feed. For whoever may save, the
@@ -31,6 +32,6 @@ export async function GET(request: Request) {
     }
     return Response.json(result);
   } catch (err) {
-    return Response.json({ error: err instanceof Error ? err.message : "Could not read that wallet." }, { status: 502 });
+    return Response.json({ error: publicMessage(err, "Could not read that wallet. Try again in a moment.") }, { status: 502 });
   }
 }

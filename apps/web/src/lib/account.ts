@@ -103,9 +103,14 @@ export async function ensureProfile(claims: Claims): Promise<Profile> {
     const { rows } = await q.query<{ n: number }>(`select count(*)::int as n from profiles where role = 'admin'`);
     const first = rows[0]!.n === 0;
     const open = (process.env.SIGNUP_MODE ?? "waitlist").toLowerCase() === "open";
+    // An address the admin invited from the waitlist goes straight in.
+    const email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : "";
+    const invited = email
+      ? (await q.query(`select 1 from waitlist where lower(email) = $1 and invited_at is not null`, [email])).rows.length > 0
+      : false;
     await q.query(
       `insert into profiles (user_id, display_name, avatar_url, role, access) values ($1, $2, $3, $4, $5)`,
-      [claims.sub, name, avatar, first ? "admin" : "member", first || open ? "active" : "waitlist"],
+      [claims.sub, name, avatar, first ? "admin" : "member", first || open || invited ? "active" : "waitlist"],
     );
     if (wallet) {
       await q.query(
@@ -264,6 +269,41 @@ export async function members(): Promise<Member[]> {
        from profiles p left join auth.users u on u.id = p.user_id
       order by (p.access = 'waitlist') desc, p.created_at desc limit 200`,
   );
+}
+
+export interface WaitlistEntry {
+  id: string;
+  email: string;
+  created_at: string;
+  invited_at: string | null;
+  /** Has signed in since (with this address), and whether they are in. */
+  account: "active" | "waitlist" | null;
+}
+
+/** Emails left on the waitlist page, newest first. For the admin. */
+export async function waitlistEntries(): Promise<WaitlistEntry[]> {
+  return query<WaitlistEntry>(
+    `select w.id::text as id, w.email, w.created_at, w.invited_at,
+            (select p.access from auth.users u join profiles p on p.user_id = u.id where lower(u.email) = lower(w.email) limit 1) as account
+       from waitlist w order by w.invited_at is not null, w.created_at desc limit 1000`,
+  );
+}
+
+/**
+ * Invite an address from the waitlist: signing in with it lets them straight in, and if they
+ * already have an account waiting, it is let in now.
+ */
+export async function inviteFromWaitlist(id: string): Promise<void> {
+  if (!/^\d+$/.test(id)) return;
+  await (await getDb()).tx(async (q) => {
+    const { rows } = await q.query<{ email: string }>(`update waitlist set invited_at = coalesce(invited_at, now()) where id = $1 returning email`, [id]);
+    if (!rows[0]) return;
+    await q.query(
+      `update profiles set access = 'active', updated_at = now()
+        where role <> 'admin' and user_id in (select id from auth.users where lower(email) = lower($1))`,
+      [rows[0].email],
+    );
+  });
 }
 
 export async function setAccess(userId: string, access: "active" | "waitlist"): Promise<void> {

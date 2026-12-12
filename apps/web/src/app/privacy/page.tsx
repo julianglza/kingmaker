@@ -19,6 +19,9 @@ export default function PrivacyPage() {
             with a wallet, its public address. We never see a password, a private key or a seed phrase, and signing in never moves funds.
           </li>
           <li>
+            <strong>The waitlist.</strong> If you leave your email on the waitlist, we keep it to let you in and to tell you when you can. Ask us and we delete it.
+          </li>
+          <li>
             <strong>Your profile.</strong> The name and handle you choose.
           </li>
           <li>
