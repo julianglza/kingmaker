@@ -151,11 +151,15 @@ function PhoneFitted() {
   const scale = width && width < PHONE_W ? width / PHONE_W : 1;
   return (
     <div ref={box} className="relative w-full overflow-hidden" style={BOX_PHONE}>
-      <div className="fade-in">
-        <div className="preview-phone p-1.5" style={scale < 1 ? { width: PHONE_W, height: PHONE_H, transform: `scale(${scale})`, transformOrigin: "top left" } : { height: PHONE_H }}>
-          <Module id="feed" />
+      {/* Drawn in the browser only, once measured, like the wide screen: times and dates then read in
+          the visitor's own time zone, and the server's copy can't disagree with it. */}
+      {width ? (
+        <div className="fade-in">
+          <div className="preview-phone p-1.5" style={scale < 1 ? { width: PHONE_W, height: PHONE_H, transform: `scale(${scale})`, transformOrigin: "top left" } : { height: PHONE_H }}>
+            <Module id="feed" />
+          </div>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }
