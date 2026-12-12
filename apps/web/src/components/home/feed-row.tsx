@@ -10,6 +10,7 @@ import { AnimatedNumber } from "../animated-number";
 import { AssetChart, type ChartLevel } from "../asset-chart";
 import { OriginalLink, PlatformLogo, XPost } from "../platform";
 import { AssetIcon, Avatar, Pill, SinceCallChart } from "../ui";
+import { ConfluenceChip, ConfluenceList } from "./confluence";
 import { useModule } from "./use-module";
 
 const CHECKPOINT: Record<string, string> = { "1h": "1h", "24h": "24h", "7d": "7d", "30d": "30d", horizon: "Horizon" };
@@ -108,6 +109,8 @@ export function Conviction({ level }: { level: number }) {
  */
 export function Opened({ item, now, nested = false, bare = false }: { item: FeedItem; now: number; nested?: boolean; bare?: boolean }) {
   const { data: detail } = useModule<SignalDetail | null>("signal", { id: item.id }, 300);
+  const together = detail?.confluence ?? null;
+  const [togetherOpen, setTogetherOpen] = useState(false);
   // The post and our read come with the row, so they are on screen the moment the call opens.
   const post = item.post ?? detail?.post ?? null;
   const read = item.read ?? detail?.read ?? null;
@@ -277,19 +280,8 @@ export function Opened({ item, now, nested = false, bare = false }: { item: Feed
             {item.symbol}
           </Link>
         ) : null}
-        {nested ? null : (
-          <Link href={`/source/${item.from.id}`} className="tap inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
-            <Avatar src={item.from.avatar} name={item.from.name} size={14} />
-            {item.from.name}
-          </Link>
-        )}
-        {/* On a show, the person who said it has a record of their own. */}
-        {!nested && item.speaker ? (
-          <Link href={`/source/${item.speaker.id}`} className="tap inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
-            <Avatar src={item.speaker.avatar} name={item.speaker.name} size={14} />
-            {item.speaker.name}
-          </Link>
-        ) : null}
+        {/* Who else is on this side of this asset; the author is already named at the top. */}
+        {together && together.total > 0 && sided ? <ConfluenceChip data={together} open={togetherOpen} onToggle={() => setTogetherOpen((o) => !o)} controls={`confluence-${item.id}`} /> : null}
         {item.sourceKind === "trader" && item.sizeUsd ? <span className="num px-2.5 text-[12.5px] text-muted">{compactUsd(item.sizeUsd)} position</span> : null}
         {item.conviction && item.sourceKind !== "trader" ? <Conviction level={item.conviction} /> : null}
         {item.sourceUrl && !nested && !(item.platform === "x" && post) ? (
@@ -299,6 +291,9 @@ export function Opened({ item, now, nested = false, bare = false }: { item: Feed
           </a>
         ) : null}
       </div>
+      {together && together.total > 0 && sided ? (
+        <ConfluenceList id={`confluence-${item.id}`} data={together} open={togetherOpen} direction={item.direction as "long" | "short"} symbol={item.symbol} now={now} />
+      ) : null}
     </div>
   );
 }
@@ -463,17 +458,13 @@ export function FeedGroup({ items, now, index = 0, openId = null, fresh = false 
                   <FeedRow key={leg.id} item={leg} now={now} index={i} forceOpen={leg.id === openId} nested bare={allCalls} />
                 ))}
               </div>
-              <div className="-ml-2.5 mt-3 flex items-center gap-0.5">
-                <Link href={`/source/${head.from.id}`} className="tap inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
-                  <Avatar src={head.from.avatar} name={head.from.name} size={14} />
-                  {head.from.name}
-                </Link>
-                {head.sourceUrl && !head.post ? (
+              {head.sourceUrl && !head.post ? (
+                <div className="-ml-2.5 mt-3 flex items-center gap-0.5">
                   <a href={head.sourceUrl} target="_blank" rel="noreferrer" className="tap ml-auto inline-flex h-7 items-center rounded-full px-2.5 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
                     {head.sourceKind === "x_account" ? "View on X" : "Source"} ↗
                   </a>
-                ) : null}
-              </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>

@@ -111,8 +111,34 @@ export interface HomeState {
   config: Record<string, Record<string, string>>;
 }
 
+/** Someone else on the same side of the same asset around the same time. */
+export interface ConfluencePerson {
+  /** Their page: the person who said it, or the account, trader or show. */
+  id: string;
+  /** The byline as the feed shows it: on a show, the show; with its picture. */
+  name: string;
+  avatar: string | null;
+  /** Beside the byline, as in the feed: a handle, "Hyperliquid", or on a show who spoke. */
+  context: string;
+  kind: "call" | "take";
+  /** A Hyperliquid position rather than something said. */
+  trade: boolean;
+  leverage: number | null;
+  calledAt: string;
+}
+
+export interface Confluence {
+  people: ConfluencePerson[];
+  /** Everyone who matched, when more than the list holds. */
+  total: number;
+  /** How far either side of the call counts as the same period. */
+  days: number;
+}
+
 export interface SignalDetail {
   id: string;
+  /** Others long (or short) the same asset within a week of this call. Null when it has no asset or side. */
+  confluence: Confluence | null;
   checkpoints: { horizon: string; price: number; returnPct: number }[];
   target: number | null;
   stop: number | null;
