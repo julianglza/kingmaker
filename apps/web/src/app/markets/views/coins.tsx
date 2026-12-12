@@ -51,6 +51,8 @@ type Key =
   | "mentions7d"
   | "mentions30d"
   | "lean"
+  | "peopleLong"
+  | "peopleShort"
   | "openCalls"
   | "openReturn"
   | "hitRate"
@@ -79,7 +81,10 @@ function columns(btc: CoinRow | undefined): Record<Key, (c: CoinRow) => number |
     circulating: (c) => c.circulatingShare,
     mentions7d: (c) => c.mentions7d,
     mentions30d: (c) => c.mentions30d,
-    lean: (c) => (c.longs + c.shorts > 0 ? (c.longs - c.shorts) / (c.longs + c.shorts) : null),
+    // Confluence: people over 7 days. The lean sorts by net share, then by how many people it rests on.
+    lean: (c) => (c.peopleLong + c.peopleShort > 0 ? (c.peopleLong - c.peopleShort) / (c.peopleLong + c.peopleShort) + (c.peopleLong + c.peopleShort) / 1e4 : null),
+    peopleLong: (c) => c.peopleLong || null,
+    peopleShort: (c) => c.peopleShort || null,
     openCalls: (c) => c.openCalls,
     openReturn: (c) => c.openReturn,
     hitRate: (c) => c.hitRate,
@@ -96,6 +101,19 @@ function Mentions({ n, max, on }: { n: number; max: number; on: boolean }) {
         <span className="block h-full rounded-full bg-accent/75" style={{ width: on ? `${(n / max) * 100}%` : 0, transition: "width 0.8s var(--ease)" }} />
       </span>
       <span className="w-6 text-right">{n}</span>
+    </span>
+  );
+}
+
+/** People on one side, with a bar against the most crowded side in view. The leading side reads stronger. */
+function People({ n, max, side, lead, on }: { n: number; max: number; side: "long" | "short"; lead: boolean; on: boolean }) {
+  if (!n) return <span className="text-faint">–</span>;
+  return (
+    <span className="inline-flex items-center justify-end gap-2.5">
+      <span className="block h-[5px] w-10 overflow-hidden rounded-full bg-raised">
+        <span className={`block h-full rounded-full ${side === "long" ? "bg-up" : "bg-down"} ${lead ? "" : "opacity-55"}`} style={{ width: on ? `${(n / max) * 100}%` : 0, transition: "width 0.8s var(--ease)" }} />
+      </span>
+      <span className={`w-5 text-right ${side === "long" ? "text-up" : "text-down"} ${lead ? "font-medium" : "opacity-75"}`}>{n}</span>
     </span>
   );
 }
@@ -128,7 +146,7 @@ export function CoinsView({ initial }: { initial?: string } = {}) {
   }
 
   const h = <K extends Key>(id: K, label: string, sub?: string) => <Head id={id} label={label} sub={sub} sort={sort} onSort={onSort} />;
-  const minWidth = preset === "sources" ? 1060 : preset === "valuation" ? 920 : 960;
+  const minWidth = preset === "sources" ? 1100 : preset === "valuation" ? 920 : 960;
 
   const cap = shown.reduce((a, c) => a + (c.marketCap ?? 0), 0);
   const moves = shown.filter((c) => c.change24h !== null);
@@ -136,6 +154,7 @@ export function CoinsView({ initial }: { initial?: string } = {}) {
   const up = moves.filter((c) => c.change24h! > 0).length;
   const week = shown.reduce((a, c) => a + c.mentions7d, 0);
   const maxMentions = Math.max(1, ...shown.map((c) => c.mentions30d));
+  const maxPeople = Math.max(1, ...shown.map((c) => Math.max(c.peopleLong, c.peopleShort)));
 
   if (universe === "pools") {
     return (
@@ -207,14 +226,15 @@ export function CoinsView({ initial }: { initial?: string } = {}) {
                 <Head label="Price" sub="View 7d" />
                 {h("marketCap", "Market cap", "Latest")}
                 {h("mentions30d", "Mentions", "30 days")}
-                {h("lean", "Lean", "Long · short")}
+                {h("lean", "Confluence", "People, 7d")}
               </>
             ) : preset === "sources" ? (
               <>
                 {h("change24h", "Price", "Change 24h")}
                 {h("mentions7d", "Mentions", "7 days")}
                 {h("mentions30d", "Mentions", "30 days")}
-                {h("lean", "Lean", "Long · short, 30d")}
+                {h("peopleLong", "People long", "7 days")}
+                {h("peopleShort", "People short", "7 days")}
                 {h("openCalls", "Open calls", "Count")}
                 {h("openReturn", "Open calls", "Avg return")}
                 {h("hitRate", "Hit rate", "Resolved calls")}
@@ -277,7 +297,7 @@ export function CoinsView({ initial }: { initial?: string } = {}) {
                     <Mentions n={c.mentions30d} max={maxMentions} on={on} />
                   </td>
                   <td className={CELL}>
-                    <LeanBar longs={c.longs} shorts={c.shorts} on={on} />
+                    <LeanBar longs={c.peopleLong} shorts={c.peopleShort} on={on} what="people over 7 days" />
                   </td>
                 </>
               ) : preset === "sources" ? (
@@ -290,7 +310,10 @@ export function CoinsView({ initial }: { initial?: string } = {}) {
                     <Mentions n={c.mentions30d} max={maxMentions} on={on} />
                   </td>
                   <td className={CELL}>
-                    <LeanBar longs={c.longs} shorts={c.shorts} on={on} />
+                    <People n={c.peopleLong} max={maxPeople} side="long" lead={c.peopleLong >= c.peopleShort} on={on} />
+                  </td>
+                  <td className={CELL}>
+                    <People n={c.peopleShort} max={maxPeople} side="short" lead={c.peopleShort > c.peopleLong} on={on} />
                   </td>
                   <td className={`${CELL} ${c.openCalls ? "" : "text-faint"}`}>{c.openCalls || "–"}</td>
                   <td className={CELL}>

@@ -54,6 +54,8 @@ function stepLabel(step: Step): string {
       return "Working through the results";
     case "track_record":
       return `Checking track records${tail(first("names", "name", "asset"))}${typeof i.days === "number" ? ` · ${i.days}d` : ""}`;
+    case "confluence":
+      return `Checking confluence${tail(i.asset)}${i.days === 1 ? " · 24h" : ""}`;
     case "my_portfolio":
       return "Reading your holdings";
     case "market_data":

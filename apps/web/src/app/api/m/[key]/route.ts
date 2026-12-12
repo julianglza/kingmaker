@@ -9,6 +9,12 @@ import { stablecoinCapital, tokenizedCapital, treasuryCapital } from "@/lib/capi
 import { liquidations, signalDetail, assetChart, etfFlows, fearGreedIndex, feedItems, funding, leaderboard, globalMarket, insights, movers, news, positions, scorecard, sectors, solanaTrendingPools, trendingCoins, watchlist } from "@/lib/modules";
 import { publicMessage } from "@/lib/errors";
 import { briefGist } from "@/lib/brief-gist";
+import { assetSides, confluenceBoard, confluenceOverview, type ConfluenceRank } from "@/lib/confluence";
+import { isUuid } from "@/lib/sources";
+import { hiddenSources } from "@/lib/visibility";
+
+const CONFLUENCE_HOURS = [24, 168];
+const CONFLUENCE_RANKS: ConfluenceRank[] = ["strongest", "forming", "split"];
 
 /** Data for one home module. Each module fetches its own, so the page never waits on the slowest. */
 export async function GET(request: Request, { params }: { params: Promise<{ key: string }> }) {
@@ -23,6 +29,19 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
           return watchlist(q.get("ids")?.split(",").filter(Boolean));
         case "signal":
           return signalDetail(q.get("id") ?? "");
+        case "confluence": {
+          // Where people stand, asset by asset: the last day or the last week.
+          const hours = CONFLUENCE_HOURS.includes(Number(q.get("hours"))) ? Number(q.get("hours")) : 168;
+          const rank = CONFLUENCE_RANKS.includes(q.get("rank") as ConfluenceRank) ? (q.get("rank") as ConfluenceRank) : "strongest";
+          return confluenceBoard(await hiddenSources(), { hours, rank, limit: Math.min(20, Math.max(1, Number(q.get("limit")) || 8)), faces: 5 });
+        }
+        case "confluence-overview":
+          return confluenceOverview(await hiddenSources(), CONFLUENCE_HOURS.includes(Number(q.get("hours"))) ? Number(q.get("hours")) : 168);
+        case "confluence-asset": {
+          const asset = q.get("asset") ?? "";
+          if (!isUuid(asset)) return null;
+          return assetSides(await hiddenSources(), asset, CONFLUENCE_HOURS.includes(Number(q.get("hours"))) ? Number(q.get("hours")) : 168);
+        }
         case "alerts":
           return alertEvents(ownerOf(await viewer()), 20);
         case "holdings": {
@@ -78,9 +97,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
         case "stables":
           return stablecoins();
         case "coins":
-          return coinScreener(q.get("universe") === "top" ? "top" : "sources");
+          return coinScreener(q.get("universe") === "top" ? "top" : "sources", await hiddenSources());
         case "sectors-board":
-          return sectorBoard();
+          return sectorBoard(await hiddenSources());
         case "stable-capital":
           return stablecoinCapital();
         case "tokenized":

@@ -10,6 +10,8 @@ import { feedItems } from "@/lib/modules";
 import type { Brief, BriefData } from "@/lib/queries";
 import type { FeedItem } from "@/lib/types";
 import { hiddenSources, shown } from "@/lib/visibility";
+import { confluenceBoard } from "@/lib/confluence";
+import { DiscussedStrip, type Discussed } from "./discussed";
 import { DayNav, FluidLine, MoreCalls, Moves, StoryBoard, type StoryView } from "./front";
 import { Holdings } from "./parts";
 
@@ -182,62 +184,6 @@ function Pulse({ data, coins, fear, cap, holdings }: { data: BriefData; coins: P
   );
 }
 
-interface Discussed {
-  id: string;
-  coin: string | null;
-  symbol: string;
-  image: string | null;
-  mentions: number;
-  people: number;
-  longs: number;
-  shorts: number;
-  held?: boolean;
-}
-
-/**
- * The coins sources talked about most that day, as a ranked list: one bar per coin whose length is
- * how often it came up, split by which way people leaned (long, short, no side), with the counts
- * beside it. Two columns read top to bottom when there is room.
- */
-function DiscussedStrip({ coins }: { coins: Discussed[] }) {
-  const max = Math.max(1, ...coins.map((c) => c.mentions));
-  const rows = Math.ceil(coins.length / 2);
-  return (
-    <section className="mt-9" style={{ "--section": 2 } as React.CSSProperties}>
-      <h2 className="mb-2 text-[13px] font-medium text-muted">Most discussed</h2>
-      <ol className="grid gap-x-10 @[760px]:grid-flow-col" style={{ gridTemplateRows: `repeat(${rows}, auto)` }}>
-        {coins.map((c, i) => {
-          const neutral = Math.max(0, c.mentions - c.longs - c.shorts);
-          return (
-            <li key={c.id} className={`stagger `} style={{ "--i": i } as React.CSSProperties}>
-              <Link
-                href={`/asset/${c.id}`}
-                title={`${c.mentions} mention${c.mentions === 1 ? "" : "s"} by ${c.people} ${c.people === 1 ? "person" : "people"}: ${c.longs} long, ${c.shorts} short`}
-                className="row -mx-2 grid grid-cols-[14px_20px_52px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-lg px-2 py-[7px]"
-              >
-                <span className="num text-[11px] text-faint">{i + 1}</span>
-                <AssetIcon src={c.image} symbol={c.symbol} size={18} />
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-[12.5px] font-medium">{c.symbol}</span>
-                  {c.held ? <span title="You hold this in a saved wallet" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" /> : null}
-                </span>
-                <span className="flex h-1.5 min-w-0 items-center">
-                  <span className="grow-x flex h-full origin-left gap-px overflow-hidden rounded-full" style={{ width: `${Math.max(6, (c.mentions / max) * 100)}%` }}>
-                    {c.longs > 0 ? <span className="bg-up" style={{ flexGrow: c.longs }} /> : null}
-                    {c.shorts > 0 ? <span className="bg-down" style={{ flexGrow: c.shorts }} /> : null}
-                    {neutral > 0 ? <span className="bg-faint/50" style={{ flexGrow: neutral }} /> : null}
-                  </span>
-                </span>
-                <span className="num w-6 text-right text-[12px] text-fg/85">{c.mentions}</span>
-              </Link>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
-
 function Column({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="min-w-0">
@@ -348,6 +294,11 @@ async function Report({ data, date, live, holdings, held }: { data: BriefData; d
       group by a.id order by count(*) desc, count(distinct coalesce(s.speaker_source_id, s.source_id)) desc limit 10`,
     [from.toISOString(), until.toISOString(), await hiddenSources()],
   ).catch(() => [] as Discussed[]);
+  // Who stood where on each of them in the same window: people, each once.
+  const stands = discussed.length
+    ? await confluenceBoard(await hiddenSources(), { hours: data.hours ?? 24, until, assetIds: discussed.map((c) => c.id), limit: discussed.length, faces: 12 }).catch(() => [])
+    : [];
+  const standOf = new Map(stands.map((a) => [a.assetId, a]));
 
   const inStories = new Set(stories.flatMap((t) => [...t.key_ids, ...t.long_ids, ...t.short_ids]));
   const otherCalls = data.calls.filter((c) => !inStories.has(c.id)).map((c) => ({ why: c.why, item: items.get(c.id) })).filter((c): c is { why: string; item: FeedItem } => c.item !== undefined);
@@ -395,7 +346,7 @@ async function Report({ data, date, live, holdings, held }: { data: BriefData; d
         <Pulse data={data} coins={pulseCoins} fear={live ? (liveFear ? { value: liveFear.value, label: liveFear.label } : null) : (snapshot?.fearGreed ?? null)} cap={live ? (liveGlobal?.marketCapChange24h ?? null) : (snapshot?.marketCapChange24h ?? null)} holdings={holdings} />
       </div>
 
-      {discussed.length > 0 ? <DiscussedStrip coins={discussed.map((c) => ({ ...c, held: !!c.coin && held.has(c.coin) }))} /> : null}
+      {discussed.length > 0 ? <DiscussedStrip coins={discussed.map((c) => ({ ...c, held: !!c.coin && held.has(c.coin), confluence: standOf.get(c.id) }))} /> : null}
 
       {views.length > 0 ? (
         <section className="mt-9" style={{ "--section": 3 } as React.CSSProperties}>

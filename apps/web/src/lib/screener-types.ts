@@ -27,6 +27,9 @@ export interface CoinRow {
   /** Long and short signals over 30 days. */
   longs: number;
   shorts: number;
+  /** Confluence: people standing long and short over 7 days, each counted once. */
+  peopleLong: number;
+  peopleShort: number;
   openCalls: number;
   /** Average direction-adjusted return of the open calls, at the live price. */
   openReturn: number | null;

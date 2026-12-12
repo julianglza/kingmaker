@@ -11,6 +11,7 @@ export interface SectorCoinRow {
   change24h: number | null;
   change7d: number | null;
   change30d: number | null;
+  /** Confluence: people standing long and short on it over 7 days, each counted once. */
   longs: number;
   shorts: number;
 }
@@ -29,8 +30,11 @@ export interface SectorRow {
   /** The last seven days as a weighted index, in percent from the start. */
   week: number[];
   icons: string[];
+  /** Confluence rolled up: the different people standing long, and short, on any of its coins over 7 days. */
   longs: number;
   shorts: number;
+  /** The coins of the sector with the most people on them, for showing what drives its lean. */
+  leaders: { symbol: string; image: string | null; longs: number; shorts: number }[];
   coins: SectorCoinRow[];
 }
 

@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import { CONFLUENCE_DAYS, confluenceCounts } from "./confluence";
 import { cg } from "./cg";
 import { query } from "./db";
 import type { ChangeRow, CoinRow, SourcesRead } from "./screener-types";
@@ -118,7 +119,9 @@ async function topCallers(): Promise<Map<string, { id: string; name: string; ava
   return new Map(rows.map((r) => [r.asset_id, { id: r.id, name: r.name, avatar: r.avatar_url, count: r.c }]));
 }
 
-function toRow(m: CgMarket | undefined, stat: Stat | undefined, assetId: string | null, open: { direction: "long" | "short"; entry: number }[], caller: CoinRow["topCaller"]): CoinRow {
+type People = Map<string, { longs: number; shorts: number }>;
+
+function toRow(m: CgMarket | undefined, stat: Stat | undefined, assetId: string | null, open: { direction: "long" | "short"; entry: number }[], caller: CoinRow["topCaller"], people: People): CoinRow {
   const price = n(m?.current_price);
   const returns = price === null ? [] : open.map((o) => (o.direction === "short" ? -1 : 1) * (price / o.entry - 1) * 100);
   const supplyCap = n(m?.max_supply) ?? n(m?.total_supply);
@@ -146,6 +149,8 @@ function toRow(m: CgMarket | undefined, stat: Stat | undefined, assetId: string 
     mentions90d: stat?.m90 ?? 0,
     longs: stat?.longs ?? 0,
     shorts: stat?.shorts ?? 0,
+    peopleLong: (assetId ? people.get(assetId)?.longs : undefined) ?? 0,
+    peopleShort: (assetId ? people.get(assetId)?.shorts : undefined) ?? 0,
     openCalls: open.length,
     openReturn: returns.length > 0 ? returns.reduce((a, b) => a + b, 0) / returns.length : null,
     hitRate: stat && stat.resolved > 0 ? (stat.hits / stat.resolved) * 100 : null,
@@ -159,8 +164,8 @@ function toRow(m: CgMarket | undefined, stat: Stat | undefined, assetId: string 
  * The coin screener: CoinGecko's market data for each coin, joined to what the sources have said
  * about it. `sources` is every coin mentioned in 90 days; `top` is the 250 largest by market cap.
  */
-export async function coinScreener(universe: "sources" | "top"): Promise<CoinRow[]> {
-  const [stats, open, callers] = await Promise.all([sourceStats(), openCalls(), topCallers()]);
+export async function coinScreener(universe: "sources" | "top", hidden: string[] = []): Promise<CoinRow[]> {
+  const [stats, open, callers, people] = await Promise.all([sourceStats(), openCalls(), topCallers(), confluenceCounts(hidden, CONFLUENCE_DAYS * 24)]);
   const openBy = new Map<string, { direction: "long" | "short"; entry: number }[]>();
   for (const o of open) openBy.set(o.asset_id, [...(openBy.get(o.asset_id) ?? []), o]);
   const statByCg = new Map(stats.filter((s) => s.coingecko_id).map((s) => [s.coingecko_id!, s]));
@@ -170,7 +175,7 @@ export async function coinScreener(universe: "sources" | "top"): Promise<CoinRow
     // Coins with no asset row yet get one when opened, through /coin/<CoinGecko id>.
     return top.map((m) => {
       const stat = statByCg.get(m.id);
-      return toRow(m, stat, stat?.asset_id ?? null, stat ? (openBy.get(stat.asset_id) ?? []) : [], stat ? (callers.get(stat.asset_id) ?? null) : null);
+      return toRow(m, stat, stat?.asset_id ?? null, stat ? (openBy.get(stat.asset_id) ?? []) : [], stat ? (callers.get(stat.asset_id) ?? null) : null, people);
     });
   }
 
@@ -179,7 +184,7 @@ export async function coinScreener(universe: "sources" | "top"): Promise<CoinRow
   const inTop = new Map(top.map((m) => [m.id, m]));
   const rest = await marketsById(tracked.map((s) => s.coingecko_id).filter((id): id is string => id !== null && !inTop.has(id)));
   const byCg = new Map([...inTop, ...rest.map((m) => [m.id, m] as const)]);
-  return tracked.map((s) => toRow(s.coingecko_id ? byCg.get(s.coingecko_id) : undefined, s, s.asset_id, openBy.get(s.asset_id) ?? [], callers.get(s.asset_id) ?? null));
+  return tracked.map((s) => toRow(s.coingecko_id ? byCg.get(s.coingecko_id) : undefined, s, s.asset_id, openBy.get(s.asset_id) ?? [], callers.get(s.asset_id) ?? null, people));
 }
 
 // ── What the sources think, and what changed ────────────────────────────────
@@ -227,7 +232,8 @@ export async function coinReturns(cgId: string): Promise<{ coin: CoinRow | null;
   const top = await topMarkets();
   const find = async (id: string) => top.find((m) => m.id === id) ?? (await marketsById([id]))[0];
   const [coin, btc] = await Promise.all([find(cgId), find("bitcoin")]);
-  return { coin: coin ? toRow(coin, undefined, null, [], null) : null, btc: btc ? toRow(btc, undefined, null, [], null) : null };
+  const none: People = new Map();
+  return { coin: coin ? toRow(coin, undefined, null, [], null, none) : null, btc: btc ? toRow(btc, undefined, null, [], null, none) : null };
 }
 
 /** A CoinGecko coin's market row, so a coin without an asset yet can be given one. */

@@ -1,6 +1,7 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { cg, history, searchCoins } from "./cg";
+import { assetSides, confluenceBoard, type ConfluenceRank } from "./confluence";
 import { query } from "./db";
 import { storiesOf } from "./brief-shape";
 import { ensureAsset } from "./modules";
@@ -46,11 +47,12 @@ What the terminal holds, and what you can reach with your tools:
 - The feed: trade calls and takes extracted from the people and shows this trader chose to follow (an X list, YouTube shows and their guests), each with who said it, the asset, direction, reasoning, any level they stated, the price when it was said and how it has done since, plus our own read of X posts.
 - Real positions of wallets the trader tracks on Hyperliquid, with size, leverage and entry, through positions (largest first, with totals per asset and per trader).
 - Track records: how shows, their guests and tracked traders have done on resolved calls, over any window and per asset.
+- Confluence, through the confluence tool: where people stand on an asset, counted as people and not posts. Each person counts once, across their accounts, on the side of their latest call or take in the window (the last day or week); a tracked wallet counts where its open position is. It also splits talk (people who said it) from money (dollars in tracked wallets' open positions), and says who joined a side in the last 24 hours. The app shows the same numbers as "Confluence" in the feed, on Home and in Markets.
 - ${ctx.hasWallet ? "The trader's own wallet holdings (Solana and EVM), through my_portfolio, matched against the feed." : "No wallet is connected, so my_portfolio has nothing to read; if they ask about their holdings, say so in a sentence, point them to their profile, and stop there unless the question also asks something else."}
 - Live market data from CoinGecko: prices, history, market caps, sectors, derivatives funding and open interest, onchain pools and tokens, stablecoins, tokenized stocks, corporate treasuries, and crypto news and insights through the news tool.
 - Web search, for macro, equities, regulation and anything outside crypto data. Prefer the terminal's own tools for anything they cover. Check each result's date: say how old it is, and do not present a week-old article as the current state.
 ${ctx.brief ? `\nToday's brief, which the trader may be reading beside you (a question may quote one of its stories):\n${ctx.brief.headline}\n${ctx.brief.points.map((p) => `- ${p}`).join("\n")}${ctx.brief.stories?.length ? `\nStories: ${ctx.brief.stories.map((s) => `"${s.title}" (${s.line})`).join("; ")}` : ""}\n` : ""}
-How to work. Your memory of prices and of what these people said is out of date, so look things up instead of answering from memory; the tools are current and cheap. Decide what the question needs before calling anything. A question about what sources think starts with the feed. A question about price or the market starts with market data. A question about "my" coins, bags, holdings or portfolio starts with my_portfolio. A question about real money, the biggest positions or what a tracked trader holds starts with positions. Most good answers join the two: what was said, what real money is doing, and what the price has done since. Earlier turns of this conversation, and what your tools returned in them, are still in front of you: reuse them instead of looking the same thing up again. Plan the lookups the question needs and make them together in your first round: search_feed takes several assets and several sources at once (one call for a whole list of coins, never one call per coin), each item it returns already carries its source's track record when the source is scored, and track_record takes several names. One or two rounds of tools is the norm; a third is rare. Stop looking once you can answer. Call your tools directly: they cannot be called from code. Write nothing for the reader until your lookups are done; everything you write is shown as the answer, so a note to yourself between lookups ends up in it.
+How to work. Your memory of prices and of what these people said is out of date, so look things up instead of answering from memory; the tools are current and cheap. Decide what the question needs before calling anything. A question about what sources think starts with the feed. A question about price or the market starts with market data. A question about "my" coins, bags, holdings or portfolio starts with my_portfolio. A question about real money, the biggest positions or what a tracked trader holds starts with positions. A question about where the crowd is, who agrees or disagrees with someone on a coin, what is getting crowded, or whether talk and money line up starts with confluence. Most good answers join the two: what was said, what real money is doing, and what the price has done since. Earlier turns of this conversation, and what your tools returned in them, are still in front of you: reuse them instead of looking the same thing up again. Plan the lookups the question needs and make them together in your first round: search_feed takes several assets and several sources at once (one call for a whole list of coins, never one call per coin), each item it returns already carries its source's track record when the source is scored, and track_record takes several names. One or two rounds of tools is the norm; a third is rare. Stop looking once you can answer. Call your tools directly: they cannot be called from code. Write nothing for the reader until your lookups are done; everything you write is shown as the answer, so a note to yourself between lookups ends up in it.
 
 When a picture carries the point better than a sentence (who is on which side of an asset and where tracked money sits, a price move with the calls on it, a few assets compared over the same period, a ranking), call show_chart and refer to it in a line; one chart that carries the answer beats a long list. A "who is long or short" question gets the sides chart. A chart does not count toward the answer's length: when you draw one, cut the text it replaces. Do not describe a chart you could show, and do not show one that adds nothing.
 
@@ -107,6 +109,21 @@ export const RESEARCH_TOOLS: Anthropic.Beta.BetaTool[] = [
         assets: { type: "array", items: { type: "string" }, description: "Tickers, names or CoinGecko ids." },
         side: { type: "string", enum: ["long", "short", "any"], description: "Default any." },
         limit: { type: "number", description: "1 to 40 positions listed. Default 15." },
+      },
+    },
+  },
+  {
+    name: "confluence",
+    description:
+      "Confluence: where people stand on an asset, as people and not posts. Each person counts once, on the side of their latest call or take in the window, and a tracked wallet where its open position is. Without an asset: the assets ranked by confluence, each with people long and short, how many joined that side in the last 24 hours, talk (people who said it) against money (tracked wallets' open dollars), and a few names per side. With an asset: everyone on each side with the call, take or position that puts them there (id for call: links), when, and how it has done. Use it for 'where is confluence strongest', 'what is the crowd long or short', 'who agrees with X on Y', 'who is against the crowd on Y', 'do my sources and the money agree'. For records of the people it names, follow with track_record.",
+    input_schema: {
+      type: "object",
+      properties: {
+        asset: { type: "string", description: "Ticker, name or CoinGecko id. Omit for the ranking across assets." },
+        days: { type: "number", enum: [1, 7], description: "The window: the last day or the last week. Default 7." },
+        rank: { type: "string", enum: ["strongest", "forming", "split"], description: "For the ranking: strongest = most people on one side (default); forming = most people who joined a side in the last 24 hours; split = most evenly divided." },
+        side: { type: "string", enum: ["long", "short", "any"], description: "With an asset: list only one side. Default any." },
+        limit: { type: "number", description: "Assets in the ranking (1 to 15, default 8), or people listed per side with an asset (1 to 30, default 15)." },
       },
     },
   },
@@ -535,6 +552,70 @@ export async function runResearchTool(name: string, input: Record<string, unknow
     // Kept moderate: every result stays in the conversation and is read again by each follow-up.
     const text = JSON.stringify(shrink(data));
     return { result: text.length > 12_000 ? `${text.slice(0, 12_000)}… [trimmed; narrow the request with per_page or a filter]` : text };
+  }
+
+  if (name === "confluence") {
+    const hidden = await hiddenSourcesFor(ctx.owner);
+    const days = num(input.days, 7, 1, 7) <= 1 ? 1 : 7;
+    const hours = days * 24;
+    const term = str(input.asset);
+    const usd = (a: { money: { long: number; short: number; wallets: number } }) => ({ long: Math.round(a.money.long), short: Math.round(a.money.short), wallets: a.money.wallets });
+    if (!term) {
+      const rank = (["strongest", "forming", "split"] as const).find((r) => r === str(input.rank)) ?? ("strongest" satisfies ConfluenceRank);
+      const board = await confluenceBoard(hidden, { hours, rank, limit: Math.round(num(input.limit, 8, 1, 15)), faces: 4 });
+      return {
+        result: JSON.stringify({
+          window_days: days,
+          rank,
+          counted: "people, each once, on the side of their latest call or take in the window; tracked wallets by their open position",
+          assets: board.map((a) => ({
+            asset: a.symbol,
+            coin: a.coin,
+            people_long: a.longs,
+            people_short: a.shorts,
+            joined_last_24h: a.joined,
+            talk: a.said,
+            tracked_money_usd: usd(a),
+            latest_long: a.faces.long.map((p) => p.who),
+            latest_short: a.faces.short.map((p) => p.who),
+            last_at: a.lastAt.slice(0, 16).replace("T", " "),
+          })),
+        }),
+      };
+    }
+    const asset = await resolve(term);
+    if (!asset?.assetId) return { result: JSON.stringify({ asset: term, note: "Nobody in the feed has taken a side on this, so there is no confluence to report." }) };
+    const [sides, board] = await Promise.all([assetSides(hidden, asset.assetId, hours), confluenceBoard(hidden, { hours, limit: 1, faces: 0, assetIds: [asset.assetId] })]);
+    const totals = board[0];
+    if (!totals) return { result: JSON.stringify({ asset: asset.symbol, window_days: days, note: `Nobody took a side on ${asset.symbol} in the last ${days === 1 ? "day" : "7 days"}, and no tracked wallet holds it.` }) };
+    const want = str(input.side);
+    const limit = Math.round(num(input.limit, 15, 1, 30));
+    const line = (p: (typeof sides.long)[number]) => ({
+      id: p.signalId,
+      who: p.who,
+      ...(p.name !== p.who ? { on_show: p.name } : {}),
+      kind: p.trade ? "position" : p.kind,
+      ...(p.leverage && p.leverage > 1 ? { leverage: p.leverage } : {}),
+      headline: cut(p.headline, 140),
+      called_at: p.calledAt.slice(0, 16).replace("T", " "),
+      return_pct: p.returnPct === null ? null : Number(p.returnPct.toFixed(1)),
+      outcome: p.outcome,
+    });
+    return {
+      result: JSON.stringify({
+        asset: asset.symbol,
+        coin: asset.coingeckoId,
+        window_days: days,
+        people_long: totals.longs,
+        people_short: totals.shorts,
+        joined_last_24h: totals.joined,
+        talk: totals.said,
+        tracked_money_usd: usd(totals),
+        ...(want !== "short" ? { long: sides.long.slice(0, limit).map(line) } : {}),
+        ...(want !== "long" ? { short: sides.short.slice(0, limit).map(line) } : {}),
+        note: "Listed latest first. Each person once; a wallet's position counts while it is open.",
+      }),
+    };
   }
 
   if (name === "show_chart") {

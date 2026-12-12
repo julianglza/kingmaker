@@ -111,28 +111,84 @@ export interface HomeState {
   config: Record<string, Record<string, string>>;
 }
 
-/** Someone else on the same side of the same asset around the same time. */
+/** Someone on one side of an asset. */
 export interface ConfluencePerson {
   /** Their page: the person who said it, or the account, trader or show. */
   id: string;
+  /** The person, for a face in a stack: the speaker on a show, otherwise the account or trader. */
+  who: string;
+  whoAvatar: string | null;
   /** The byline as the feed shows it: on a show, the show; with its picture. */
   name: string;
   avatar: string | null;
   /** Beside the byline, as in the feed: a handle, "Hyperliquid", or on a show who spoke. */
   context: string;
+  side: "long" | "short";
   kind: "call" | "take";
   /** A Hyperliquid position rather than something said. */
   trade: boolean;
   leverage: number | null;
   calledAt: string;
+  /** The call, take or position that puts them on this side, and how it reads and has done. */
+  signalId: string;
+  headline: string | null;
+  returnPct: number | null;
+  outcome: string;
 }
 
+/** Who else is on a call's side: the people around one call in the feed. */
 export interface Confluence {
   people: ConfluencePerson[];
   /** Everyone who matched, when more than the list holds. */
   total: number;
   /** How far either side of the call counts as the same period. */
   days: number;
+}
+
+/**
+ * Where people stand on one asset over a window: each person counted once, on the side of their
+ * latest call or take in the window, or of a wallet position still open. The same numbers
+ * everywhere confluence is shown.
+ */
+export interface AssetConfluence {
+  assetId: string;
+  symbol: string;
+  name: string;
+  image: string | null;
+  /** CoinGecko id, when the asset has one. */
+  coin: string | null;
+  /** People on each side. */
+  longs: number;
+  shorts: number;
+  /** Of those, how many took that side in the last 24 hours and were not on it before in the window. */
+  joined: { long: number; short: number };
+  /** Someone took a side in the last hour. */
+  fresh: boolean;
+  lastAt: string;
+  /** Talk: people who said it, tracked wallets left out. */
+  said: { long: number; short: number };
+  /** Money: dollars in tracked wallets' open positions, and how many wallets hold them. */
+  money: { long: number; short: number; wallets: number };
+  /** The latest few on each side, for a stack of faces. */
+  faces: { long: ConfluencePerson[]; short: ConfluencePerson[] };
+}
+
+/** Confluence across every asset, for the Markets front page. */
+export interface ConfluenceOverview {
+  hours: number;
+  /** Sides taken: one per person per asset. `people` is how many different people took any. */
+  totals: { longs: number; shorts: number; people: number; assets: number };
+  /** The assets with the most people on one side. */
+  strongest: AssetConfluence[];
+  /** Assets both talked about and held by tracked wallets: where the two disagree first. */
+  money: AssetConfluence[];
+}
+
+/** Everyone on each side of one asset, latest first. */
+export interface AssetSides {
+  long: ConfluencePerson[];
+  short: ConfluencePerson[];
+  hours: number;
 }
 
 export interface SignalDetail {

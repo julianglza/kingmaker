@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import { CONFLUENCE_DAYS, confluenceStands } from "./confluence";
 import { cg } from "./cg";
 import { sourceStats } from "./screener";
 import type { SectorBoard, SectorRow } from "./sector-types";
@@ -105,18 +106,26 @@ function weekIndex(list: Member[], points = 84): number[] {
 }
 
 /** Every shown sector: totals, weighted returns, the week's index, members and the sources' lean. */
-export async function sectorBoard(): Promise<SectorBoard> {
-  const [totals, lists, stats] = await Promise.all([categoryTotals(), Promise.all(SECTORS.map((s) => members(s.id))), sourceStats()]);
+export async function sectorBoard(hidden: string[] = []): Promise<SectorBoard> {
+  const [totals, lists, stats, stands] = await Promise.all([
+    categoryTotals(),
+    Promise.all(SECTORS.map((s) => members(s.id))),
+    sourceStats(),
+    confluenceStands(hidden, CONFLUENCE_DAYS * 24),
+  ]);
   const statByCg = new Map(stats.filter((s) => s.coingecko_id).map((s) => [s.coingecko_id!, s]));
+  // Who stands where, per asset: a sector counts each person once per side, whatever coins they are on.
+  const standsBy = new Map<string, typeof stands>();
+  for (const s of stands) standsBy.set(s.assetId, [...(standsBy.get(s.assetId) ?? []), s]);
   const rows: SectorRow[] = SECTORS.map((s, i) => {
     const list = lists[i]!;
     const t = totals.get(s.id);
-    let longs = 0;
-    let shorts = 0;
+    const long = new Set<string>();
+    const short = new Set<string>();
     const coins = list.map((m) => {
       const stat = statByCg.get(m.id);
-      longs += stat?.longs ?? 0;
-      shorts += stat?.shorts ?? 0;
+      const on = stat ? (standsBy.get(stat.asset_id) ?? []) : [];
+      for (const p of on) (p.direction === "long" ? long : short).add(p.who);
       return {
         assetId: stat?.asset_id ?? null,
         cgId: m.id,
@@ -128,8 +137,8 @@ export async function sectorBoard(): Promise<SectorBoard> {
         change24h: n(m.price_change_percentage_24h_in_currency),
         change7d: n(m.price_change_percentage_7d_in_currency),
         change30d: n(m.price_change_percentage_30d_in_currency),
-        longs: stat?.longs ?? 0,
-        shorts: stat?.shorts ?? 0,
+        longs: on.filter((p) => p.direction === "long").length,
+        shorts: on.filter((p) => p.direction === "short").length,
       };
     });
     return {
@@ -143,8 +152,13 @@ export async function sectorBoard(): Promise<SectorBoard> {
       change30d: weighted(list, (m) => m.price_change_percentage_30d_in_currency),
       week: weekIndex(list),
       icons: coins.slice(0, 3).map((c) => c.image ?? ""),
-      longs,
-      shorts,
+      longs: long.size,
+      shorts: short.size,
+      leaders: [...coins]
+        .filter((c) => c.longs + c.shorts > 0)
+        .sort((a, b) => b.longs + b.shorts - (a.longs + a.shorts))
+        .slice(0, 3)
+        .map((c) => ({ symbol: c.symbol, image: c.image, longs: c.longs, shorts: c.shorts })),
       coins,
     };
   });

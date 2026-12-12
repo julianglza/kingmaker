@@ -11,6 +11,7 @@ import { Segmented, Tabs } from "../segmented";
 import { AssetIcon, Avatar, Empty, Pill, SinceCallChart, Skeleton, Sparkline } from "../ui";
 import { FeedGroup, FeedRow, openCall, rowFigure } from "./feed-row";
 import { Frame, useConfig, useNow, type ModuleDef } from "./frame";
+import { ConfluenceModule } from "./modules-confluence";
 import { useModule, useSeeded } from "./use-module";
 
 /** True one frame after mount, so bars and rings can grow from zero with a CSS transition. */
@@ -1108,7 +1109,8 @@ export const MODULES: Record<string, ModuleDef> = {
   watchlist: { title: "Watchlist", about: "Live prices for the coins you choose", component: Watchlist, w: 3, h: 12, minW: 2, minH: 5 },
   chart: { title: "Chart", about: "Candles for any asset with your sources' calls marked", component: Chart, w: 6, h: 11, minW: 3, minH: 7 },
   positions: { title: "Trader positions", about: "Open positions of the wallets you track, with net exposure", component: Positions, w: 3, h: 11, minW: 3, minH: 6 },
-  discussed: { title: "Most discussed", about: "Where your sources lean long or short, asset by asset", component: Discussed, w: 3, h: 10, minW: 3, minH: 6 },
+  confluence: { title: "Confluence", about: "Who is long and who is short each asset: people, counted once, with their faces", component: ConfluenceModule, w: 3, h: 8, minW: 3, minH: 5 },
+  discussed: { title: "Most discussed", about: "How often each asset comes up, and which way the posts lean", component: Discussed, w: 3, h: 10, minW: 3, minH: 6 },
   liquidations: { title: "Liquidations", about: "Longs and shorts liquidated on Hyperliquid in 24 hours", component: Liquidations, w: 3, h: 10, minW: 3, minH: 5 },
   global: { title: "Market", about: "Total market cap, volume, dominance and fear & greed", component: Market, w: 3, h: 8, minW: 2, minH: 7 },
   etf: { title: "ETF flows", about: "Daily net flows into spot BTC, ETH and SOL ETFs", component: EtfFlows, w: 3, h: 6, minW: 2, minH: 4 },

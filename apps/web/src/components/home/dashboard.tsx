@@ -22,15 +22,15 @@ const GAP = 10;
 const STORE = "kingmaker.home.v3";
 
 /**
- * Feed in the middle. Left: today's brief and your coins. Right: what your sources
- * are getting right, where they lean, and the wallets' real positions. One screen, no scrolling.
+ * Feed in the middle. Left: today's brief and your coins. Right: what your sources are getting
+ * right, who stands where on each asset, and the wallets' real positions. One screen, no scrolling.
  */
 export const DEFAULT_LAYOUT: LayoutItem[] = [
   { i: "brief", x: 0, y: 0, w: 3, h: 14 },
   { i: "watchlist", x: 0, y: 14, w: 3, h: 10 },
   { i: "feed", x: 3, y: 0, w: 6, h: 24 },
   { i: "top", x: 9, y: 0, w: 3, h: 9 },
-  { i: "discussed", x: 9, y: 9, w: 3, h: 7 },
+  { i: "confluence", x: 9, y: 9, w: 3, h: 7 },
   { i: "positions", x: 9, y: 16, w: 3, h: 8 },
 ];
 
@@ -40,6 +40,15 @@ const OLD_DEFAULTS = [
   ["brief", "watchlist", "global", "feed", "top", "discussed", "positions"],
 ];
 const isOldDefault = (layout: LayoutItem[] | undefined) => !!layout && OLD_DEFAULTS.some((old) => layout.length === old.length && old.every((k) => layout.some((l) => l.i === k)));
+
+/**
+ * The default before Confluence took Most discussed's place. Only a layout still exactly as it
+ * shipped moves to the new default; one its owner rearranged keeps Most discussed where they put it.
+ */
+const isUntouchedDefault = (layout: LayoutItem[] | undefined) =>
+  !!layout &&
+  layout.length === DEFAULT_LAYOUT.length &&
+  DEFAULT_LAYOUT.every((d) => layout.some((l) => l.i === (d.i === "confluence" ? "discussed" : d.i) && l.x === d.x && l.y === d.y && l.w === d.w && l.h === d.h));
 
 /** Modules stay exactly where they are put: nothing is pushed or pulled up automatically. */
 const FREE = getCompactor(null, true);
@@ -120,7 +129,7 @@ const MERGED: Record<string, string> = { feargreed: "global", funding: "derivati
 const moduleMins = (key: string) => ({ minW: MODULES[key]?.minW ?? 2, minH: MODULES[key]?.minH ?? 4 });
 
 function clean(layout: LayoutItem[] | undefined): LayoutItem[] {
-  if (isOldDefault(layout)) return DEFAULT_LAYOUT;
+  if (isOldDefault(layout) || isUntouchedDefault(layout)) return DEFAULT_LAYOUT;
   const seen = new Set<string>();
   // A merged module takes over its old slot, unless the module it merged into is already on screen.
   const keys = new Set((layout ?? []).map((l) => l.i));

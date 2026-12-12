@@ -64,10 +64,10 @@ export function Delta({ value, digits = 1, className = "" }: { value: number | n
 }
 
 /** Longs against shorts: the two counts either side of one thin bar. Empty when nobody has called it. */
-export function LeanBar({ longs, shorts, on = true, width = 56 }: { longs: number; shorts: number; on?: boolean; width?: number }) {
+export function LeanBar({ longs, shorts, on = true, width = 56, what = "over 30 days" }: { longs: number; shorts: number; on?: boolean; width?: number; what?: string }) {
   if (longs + shorts === 0) return <span className="text-faint">–</span>;
   return (
-    <span className="num inline-flex items-center justify-end gap-1.5 text-[12.5px]" title={`${longs} long, ${shorts} short over 30 days`}>
+    <span className="num inline-flex items-center justify-end gap-1.5 text-[12.5px]" title={`${longs} long, ${shorts} short ${what}`}>
       <span className="w-5 text-right text-up">{longs}</span>
       <span className="block h-[5px] overflow-hidden rounded-full bg-raised" style={{ width }}>
         <span className={`flex h-full gap-px ${GROW}`} style={{ width: on ? "100%" : 0 }}>

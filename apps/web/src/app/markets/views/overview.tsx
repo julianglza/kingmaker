@@ -7,12 +7,14 @@ import { useModule } from "@/components/home/use-module";
 import { Segmented } from "@/components/segmented";
 import { AssetIcon, Avatar, SinceCallChart, Skeleton, Sparkline } from "@/components/ui";
 import { ago, pct, price, tone } from "@/lib/format";
-import type { FeedItem } from "@/lib/types";
+import { ConfluenceRow } from "@/components/home/modules-confluence";
+import { disagrees } from "@/lib/confluence-math";
+import type { ConfluenceOverview, FeedItem } from "@/lib/types";
 import type { Derivatives, Stablecoins } from "@/lib/market";
 import type { SectorBoard } from "@/lib/sector-types";
 import { coinHref, type CoinRow, type SourcesRead } from "@/lib/screener-types";
 import { SECTOR_PERIODS, SectorBars, type SectorPeriod } from "./sectors";
-import { Delta, LeanBar, useNow } from "./kit";
+import { Delta, useNow } from "./kit";
 import { GROW, stagger, useGrown } from "./shared";
 import { SourceLine } from "@/components/attribution";
 
@@ -89,17 +91,46 @@ function CoinLine({ c, children }: { c: { assetId: string | null; cgId: string |
 }
 
 /** What the sources think: the overall lean, the coins they back and doubt most, and what is new today. */
-function SourcesPanel({ read, coins, loading }: { read: SourcesRead | undefined; coins: CoinRow[]; loading: boolean }) {
+const CONFLUENCE_PERIODS = [
+  { value: "24", label: "24H" },
+  { value: "168", label: "7D" },
+];
+
+/** One split as a thin bar with the two figures beside it: people for talk, dollars for money. */
+function Meter({ label, long, short, text, on }: { label: string; long: number; short: number; text: [string, string]; on: boolean }) {
+  const total = long + short;
+  return (
+    <span className="flex items-center gap-2">
+      <span className="w-[38px] shrink-0 text-[11px] text-faint">{label}</span>
+      <span className="flex h-[5px] min-w-0 flex-1 gap-px overflow-hidden rounded-full bg-raised">
+        <span className={`h-full bg-up ${GROW}`} style={{ width: on && total > 0 ? `${(long / total) * 100}%` : 0 }} />
+        <span className={`h-full bg-down ${GROW}`} style={{ width: on && total > 0 ? `${(short / total) * 100}%` : 0 }} />
+      </span>
+      <span className="num w-[124px] shrink-0 whitespace-nowrap text-right text-[11.5px]">
+        <span className="text-up">{text[0]}</span>
+        <span className="text-faint"> · </span>
+        <span className="text-down">{text[1]}</span>
+      </span>
+    </span>
+  );
+}
+
+/**
+ * What your sources think, as confluence: how many people stand long and short across everything,
+ * the assets where most of them agree, and where what they say meets what tracked wallets hold.
+ */
+function SourcesPanel({ read, loading }: { read: SourcesRead | undefined; loading: boolean }) {
   const on = useGrown();
   const now = useNow();
-  const total = (read?.longs ?? 0) + (read?.shorts ?? 0);
-  const lean = total > 0 ? (read!.longs / total) * 100 : null;
-  const net = (c: CoinRow) => c.longs - c.shorts;
-  const backed = [...coins].filter((c) => net(c) > 0).sort((a, b) => net(b) - net(a) || b.mentions30d - a.mentions30d).slice(0, 5);
-  const doubted = [...coins].filter((c) => net(c) < 0).sort((a, b) => net(a) - net(b) || b.mentions30d - a.mentions30d).slice(0, 5);
+  const [hours, setHours] = useState("168");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const { data: conf, loading: confLoading } = useModule<ConfluenceOverview>("confluence-overview", { hours }, 60);
+  const t = conf?.totals;
+  const total = (t?.longs ?? 0) + (t?.shorts ?? 0);
+  const lean = total > 0 ? (t!.longs / total) * 100 : null;
   return (
-    <Panel title="What your sources think" aside={<Chip>30d</Chip>}>
-      {loading ? (
+    <Panel title="What your sources think" note="People, each counted once per asset" aside={<Segmented options={CONFLUENCE_PERIODS} value={hours} onChange={setHours} size="sm" />}>
+      {confLoading && !conf ? (
         <Skeleton rows={6} height={36} />
       ) : (
         <>
@@ -112,44 +143,76 @@ function SourcesPanel({ read, coins, loading }: { read: SourcesRead | undefined;
             </div>
             <div className="min-w-[200px] flex-1 pb-1">
               <div className="num mb-1.5 flex justify-between text-[12.5px]">
-                <span className="text-up">{read?.longs ?? 0} long</span>
-                <span className="text-down">{read?.shorts ?? 0} short</span>
+                <span className="text-up">{t?.longs ?? 0} long</span>
+                <span className="font-sans text-faint">
+                  {t?.people ?? 0} people · {t?.assets ?? 0} assets
+                </span>
+                <span className="text-down">{t?.shorts ?? 0} short</span>
               </div>
               <span className="flex h-[6px] overflow-hidden rounded-full bg-raised">
                 <span className={`flex h-full gap-[2px] ${GROW}`} style={{ width: on && total > 0 ? "100%" : 0 }}>
-                  <span className="rounded-l-full bg-up" style={{ flex: read?.longs ?? 0 }} />
-                  <span className="rounded-r-full bg-down" style={{ flex: read?.shorts ?? 0 }} />
+                  <span className="rounded-l-full bg-up" style={{ flex: t?.longs ?? 0 }} />
+                  <span className="rounded-r-full bg-down" style={{ flex: t?.shorts ?? 0 }} />
                 </span>
               </span>
             </div>
           </div>
           <div className="grid border-t border-line md:grid-cols-2 md:divide-x md:divide-line">
-            {(
-              [
-                ["Most backed", backed],
-                ["Most doubted", doubted],
-              ] as const
-            ).map(([title, list]) => (
-              <div key={title} className="min-w-0 py-2">
-                <p className="label px-4 pb-1 pt-1">{title}</p>
-                {list.length === 0 ? (
-                  <p className="px-4 py-2 text-[12.5px] text-faint">Nothing yet</p>
-                ) : (
-                  list.map((c) => (
-                    <CoinLine key={c.assetId ?? c.symbol} c={c}>
-                      <LeanBar longs={c.longs} shorts={c.shorts} on={on} width={44} />
-                      <span className="num w-[56px] text-right text-[13.5px]" title="Average open-call return at the live price">
-                        <Delta value={c.openReturn} />
-                      </span>
-                    </CoinLine>
-                  ))
-                )}
-              </div>
-            ))}
+            <div className="@container min-w-0 pt-2">
+              <p className="label flex items-baseline justify-between px-4 pb-1 pt-1">
+                <span>Strongest confluence</span>
+                <span>long · short</span>
+              </p>
+              {(conf?.strongest ?? []).length === 0 ? (
+                <p className="px-4 py-2 text-[12.5px] text-faint">No one has taken a side yet</p>
+              ) : (
+                <ul key={hours} className="settle">
+                  {conf!.strongest.map((a, i) => (
+                    <ConfluenceRow key={a.assetId} a={a} i={i} hours={hours} now={now} open={openId === a.assetId} onToggle={() => setOpenId((id) => (id === a.assetId ? null : a.assetId))} />
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="min-w-0 py-2">
+              <p className="label flex items-baseline justify-between px-4 pb-1 pt-1">
+                <span>Talk vs money</span>
+                <span>tracked wallets&apos; open positions</span>
+              </p>
+              {(conf?.money ?? []).length === 0 ? (
+                <p className="px-4 py-2 text-[12.5px] text-faint">No tracked wallet holds what your sources are talking about</p>
+              ) : (
+                <div key={hours} className="settle">
+                  {conf!.money.map((a, i) => {
+                    const split = disagrees(a) === true;
+                    return (
+                      <Link
+                        key={a.assetId}
+                        href={`/asset/${a.assetId}`}
+                        title={split ? `Most people lean ${a.said.long > a.said.short ? "long" : "short"} ${a.symbol}, most tracked money is ${a.money.long > a.money.short ? "long" : "short"}` : undefined}
+                        className="stagger row flex h-[52px] items-center gap-3 px-4"
+                        style={stagger(i)}
+                      >
+                        <AssetIcon src={a.image} symbol={a.symbol} size={18} />
+                        <span className="w-[52px] shrink-0 leading-tight">
+                          <span className="block truncate text-[13.5px] font-semibold">{a.symbol}</span>
+                          {split ? <span className="mt-0.5 block text-[10.5px] font-medium text-warn">Disagree</span> : null}
+                        </span>
+                        <span className="grid min-w-0 flex-1 gap-[5px]">
+                          <Meter label="Talk" long={a.said.long} short={a.said.short} text={[String(a.said.long), String(a.said.short)]} on={on} />
+                          <Meter label="Money" long={a.money.long} short={a.money.short} text={[usd(a.money.long), usd(a.money.short)]} on={on} />
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
           <div className="border-t border-line py-2">
             <p className="label px-4 pb-1 pt-1">Last 24 hours</p>
-            {(read?.changes ?? []).length === 0 ? (
+            {loading ? (
+              <Skeleton rows={3} height={36} />
+            ) : (read?.changes ?? []).length === 0 ? (
               <p className="px-4 py-2 text-[12.5px] text-faint">No new calls today</p>
             ) : (
               read!.changes.slice(0, 6).map((r) => (
@@ -291,7 +354,7 @@ export function OverviewView({ onOpen }: { onOpen: (tab: "sectors" | "coins") =>
 
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <div className="flex min-w-0 flex-col gap-3">
-          <SourcesPanel read={read} coins={coins ?? []} loading={readLoading || coinsLoading} />
+          <SourcesPanel read={read} loading={readLoading} />
           <CallsPanel />
         </div>
 

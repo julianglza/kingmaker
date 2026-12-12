@@ -6,21 +6,11 @@ import { getDb, query } from "./db";
 import { feed, marks, overview, signal, sourceStats, trackedAssets, type FeedFilter, type SignalRow } from "./queries";
 import { findPair } from "./pairs";
 import { hiddenSources, shown } from "./visibility";
-import type { Confluence, FeedItem, Position, WatchRow } from "./types";
+import type { FeedItem, Position, WatchRow } from "./types";
+import { context } from "./byline";
+import { callConfluence } from "./confluence";
 
 const DAY = 86_400_000;
-
-function context(row: SignalRow): string {
-  // On a show the byline is the show, and this says who spoke: a host by name, a guest marked as
-  // one, and the hosts together when the captions do not tell which voice it was.
-  if (row.source_kind === "show") {
-    if (row.speaker_name) return row.speaker_role === "host" ? row.speaker_name : `${row.speaker_name}, guest`;
-    return row.show_solo ? "Host" : "Hosts";
-  }
-  if (row.source_kind === "x_account") return row.handle ? `@${row.handle}` : "X";
-  if (row.source_kind === "trader") return row.handle ? `@${row.handle} · Hyperliquid` : "Hyperliquid";
-  return "Newsletter";
-}
 
 /**
  * A take has no time frame of its own, so it is followed for a fixed week: its figure is the move
@@ -265,74 +255,10 @@ export async function ensureAsset(coin: { id: string; symbol: string; name: stri
 }
 
 /** Everything the opened view of a call needs beyond what the feed row already carries. */
-/**
- * One person, whatever accounts they are heard through: rasmr's X account and rasmr's show, or a
- * trader's wallet and their X account, share a name, and a guest linked to an X account we follow
- * (Nic Carter, who posts as "lil nic") goes by that account's. A one-person show's own voice is its host, by
- * the name its cast gives them (Easy | Not So Easy Money is Easy). Names with no letters fall back
- * to the source. Written for signals `s`, their source `src` and speaker `p`.
- */
-const whoKey = (s = "s", src = "src", p = "p") => `coalesce(nullif(lower(regexp_replace(coalesce(
-    (select x.name from sources x where x.id::text = ${p}.meta->>'sameAsSourceId'),
-    ${p}.name,
-    (select c->>'name' from jsonb_array_elements(case when jsonb_typeof(${src}.meta->'cast') = 'array' then ${src}.meta->'cast' else '[]'::jsonb end) c
-      where ${src}.kind = 'show' and c->>'role' = 'show' limit 1),
-    ${src}.name), '[^a-zA-Z0-9]', '', 'g')), ''), coalesce(${s}.speaker_source_id, ${s}.source_id)::text)`;
-
-/** A week either side of a call counts as the same period. */
-export const CONFLUENCE_DAYS = 7;
-const CONFLUENCE_SHOWN = 24;
-
-/**
- * Who else took the same side of the same asset around the same time: calls, takes and Hyperliquid
- * positions within a week either side of this one (never past now), one entry per person, nearest
- * in time first. Muted sources and those the viewer hid are left out, like everywhere else.
- */
-async function confluence(row: SignalRow): Promise<Confluence | null> {
-  if (!row.asset_id || (row.direction !== "long" && row.direction !== "short")) return null;
-  const picks = await query<{ id: string; total: number }>(
-    `select id, count(*) over ()::int as total from (
-       select distinct on (${whoKey()}) s.id, s.called_at
-         from signals s
-         join sources src on src.id = s.source_id
-         left join sources p on p.id = s.speaker_source_id
-        where s.status = 'active' and s.asset_id = $2 and s.direction = $3
-          and coalesce(s.speaker_source_id, s.source_id) <> $4
-          and ${whoKey()} <> (select ${whoKey("me", "msrc", "mp")} from signals me join sources msrc on msrc.id = me.source_id
-                                left join sources mp on mp.id = me.speaker_source_id where me.id = $6)
-          and s.called_at >= $5::timestamptz - interval '${CONFLUENCE_DAYS} days'
-          and s.called_at <= least(now(), $5::timestamptz + interval '${CONFLUENCE_DAYS} days')
-          and ${shown(1)}
-        order by ${whoKey()}, abs(extract(epoch from s.called_at - $5::timestamptz))
-     ) x
-     order by abs(extract(epoch from called_at - $5::timestamptz)) limit ${CONFLUENCE_SHOWN}`,
-    [await hiddenSources(), row.asset_id, row.direction, row.speaker_id ?? row.source_id, row.called_at, row.id],
-  );
-  if (picks.length === 0) return { people: [], total: 0, days: CONFLUENCE_DAYS };
-  const rows = new Map((await feed({ ids: picks.map((p) => p.id) })).map((r) => [r.id, r]));
-  const people = picks.flatMap((p) => {
-    const r = rows.get(p.id);
-    if (!r) return [];
-    return [
-      {
-        id: r.speaker_id ?? r.source_id,
-        name: r.source_name,
-        avatar: r.avatar_url,
-        context: context(r),
-        kind: r.type === "take" ? ("take" as const) : ("call" as const),
-        trade: r.origin === "trade",
-        leverage: r.leverage,
-        calledAt: new Date(r.called_at).toISOString(),
-      },
-    ];
-  });
-  return { people, total: picks[0]?.total ?? people.length, days: CONFLUENCE_DAYS };
-}
-
 export async function signalDetail(id: string) {
   const row = await signal(id);
   if (!row) return null;
-  const [checkpoints, together] = await Promise.all([marks(row.id), confluence(row)]);
+  const [checkpoints, together] = await Promise.all([marks(row.id), callConfluence(row, await hiddenSources())]);
   const isX = row.source_kind === "x_account";
 
   return {

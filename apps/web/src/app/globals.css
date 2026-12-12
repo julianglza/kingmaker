@@ -756,6 +756,19 @@ html[data-nav="collapsed"] .sidebar .nav-group {
 .grow-x {
   animation: grow-x var(--dur-slow) var(--ease) both;
 }
+
+/* Faces in a stack arrive one after another, a beat after the row they sit in: set --i on each,
+   and --face-wait on the stack to hold them until the row's bar has grown. */
+.face-in {
+  animation: face-in 0.42s var(--ease) both;
+  animation-delay: calc(var(--face-wait, 0ms) + min(var(--i, 0), 8) * 55ms);
+}
+@keyframes face-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.6);
+  }
+}
 @keyframes grow-x {
   from {
     transform: scaleX(0);

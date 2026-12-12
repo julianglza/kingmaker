@@ -10,7 +10,7 @@ import { pct, price, tone } from "@/lib/format";
 import type { SectorBoard, SectorRow } from "@/lib/sector-types";
 import { coinHref } from "@/lib/screener-types";
 import { CELL, Delta, Head, LeanBar } from "./kit";
-import { DataTable, GROW, useGrown, useSorted } from "./shared";
+import { DataTable, GROW, stagger, useGrown, useSorted } from "./shared";
 import { SourceLine } from "@/components/attribution";
 
 export type SectorPeriod = "24h" | "7d" | "30d";
@@ -66,6 +66,58 @@ const COLUMNS: Record<Key, (s: SectorRow) => number | string | null> = {
   lean: (s) => (s.longs + s.shorts > 0 ? s.longs + s.shorts : null),
 };
 
+/**
+ * Where your sources lean, sector by sector: the people standing long gather left of the centre
+ * line and the people standing short right of it, so the shape is the lean. Each person counts
+ * once per side in a sector, whatever coins they are on. The icons are the coins driving it.
+ */
+function SectorLean({ sectors, onOpen }: { sectors: SectorRow[]; onOpen: (id: string) => void }) {
+  const on = useGrown();
+  const [hover, setHover] = useState<string | null>(null);
+  const rows = sectors.filter((s) => s.longs + s.shorts > 0).sort((a, b) => b.longs + b.shorts - (a.longs + a.shorts));
+  const max = Math.max(1, ...rows.map((s) => Math.max(s.longs, s.shorts)));
+  if (rows.length === 0) return <p className="px-4 pb-4 pt-2 text-[12.5px] text-faint">Nobody took a side on a coin in these sectors this week.</p>;
+  const half = Math.ceil(rows.length / 2);
+  return (
+    <div className="grid gap-x-10 px-4 pb-4 pt-2 lg:grid-cols-2" onMouseLeave={() => setHover(null)}>
+      {[rows.slice(0, half), rows.slice(half)].map((col, k) => (
+        <ul key={k}>
+          {col.map((s, i) => {
+            const net = s.longs - s.shorts;
+            return (
+              <li key={s.id} className="stagger" style={{ ...stagger(k * half + i), opacity: hover && hover !== s.id ? 0.4 : 1, transition: "opacity 0.16s var(--ease)" }} onMouseEnter={() => setHover(s.id)}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(s.id)}
+                  title={`${s.name}: ${s.longs} ${s.longs === 1 ? "person" : "people"} long, ${s.shorts} short over 7 days`}
+                  className="tap press-row grid h-9 w-full grid-cols-[minmax(0,118px)_minmax(0,1fr)_minmax(0,1fr)_64px] items-center gap-2 rounded-md px-1 text-left hover:bg-hover"
+                >
+                  <span className="truncate text-[13px] text-fg/85">{s.name}</span>
+                  <span className="flex items-center justify-end gap-1.5 border-r border-line-strong pr-1">
+                    <span className={`num text-[12px] text-up ${net >= 0 ? "font-medium" : "opacity-75"}`}>{s.longs || ""}</span>
+                    <span className={`h-[9px] rounded-l-full bg-up ${net >= 0 ? "" : "opacity-55"} ${GROW}`} style={{ width: on ? `${(s.longs / max) * 100}%` : 0 }} />
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className={`h-[9px] rounded-r-full bg-down ${net < 0 ? "" : "opacity-55"} ${GROW}`} style={{ width: on ? `${(s.shorts / max) * 100}%` : 0 }} />
+                    <span className={`num text-[12px] text-down ${net < 0 ? "font-medium" : "opacity-75"}`}>{s.shorts || ""}</span>
+                  </span>
+                  <span className="flex items-center justify-end" style={{ "--face-wait": `${420 + (k * half + i) * 26}ms` } as React.CSSProperties}>
+                    {s.leaders.map((c, n) => (
+                      <span key={c.symbol} title={`${c.symbol}: ${c.longs} long, ${c.shorts} short`} className={`face-in rounded-full ring-2 ring-surface ${n > 0 ? "-ml-1.5" : ""}`} style={{ zIndex: 3 - n, "--i": n } as React.CSSProperties}>
+                        <AssetIcon src={c.image} symbol={c.symbol} size={18} />
+                      </span>
+                    ))}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ))}
+    </div>
+  );
+}
+
 /** The ten largest coins of a sector, opened under its row. */
 function Members({ sector }: { sector: SectorRow }) {
   return (
@@ -75,7 +127,7 @@ function Members({ sector }: { sector: SectorRow }) {
           <AssetIcon src={c.image} symbol={c.symbol} size={18} />
           <span className="text-[14px] font-semibold">{c.symbol}</span>
           <span className="min-w-0 flex-1 truncate text-[12.5px] text-faint">{c.name}</span>
-          {c.longs + c.shorts > 0 ? <LeanBar longs={c.longs} shorts={c.shorts} width={28} /> : null}
+          {c.longs + c.shorts > 0 ? <LeanBar longs={c.longs} shorts={c.shorts} width={28} what="people over 7 days" /> : null}
           <span className="num w-[72px] text-right text-muted">{price(c.price)}</span>
           <span className="num w-[56px] text-right">
             <Delta value={c.change7d} />
@@ -150,6 +202,17 @@ export function SectorsView() {
         </ChartCard>
       </div>
 
+      <ChartCard title="Lean by sector" figure="people long · short, last 7 days">
+        <SectorLean
+          sectors={sectors}
+          onOpen={(id) => {
+            setOpen(id);
+            // The sector's row opens in the table below; bring it into view.
+            requestAnimationFrame(() => document.getElementById(`sector-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+          }}
+        />
+      </ChartCard>
+
       <DataTable
         minWidth={940}
         head={
@@ -161,7 +224,7 @@ export function SectorsView() {
             <Head id="change30d" label="Return" sub="30d" sort={sort} onSort={onSort} />
             <Head label="Index" sub="7 days" />
             <Head id="volume" label="Volume" sub="24h" sort={sort} onSort={onSort} />
-            <Head id="lean" label="Your sources" sub="Long · short, 30d" sort={sort} onSort={onSort} />
+            <Head id="lean" label="Confluence" sub="People, 7d" sort={sort} onSort={onSort} />
           </>
         }
       >
@@ -169,7 +232,7 @@ export function SectorsView() {
           const isOpen = open === s.id;
           return (
             <Fragment key={s.id}>
-              <tr className={`row group cursor-pointer ${isOpen ? "bg-raised/50" : ""}`} onClick={() => setOpen(isOpen ? null : s.id)} aria-expanded={isOpen}>
+              <tr id={`sector-${s.id}`} className={`row group cursor-pointer ${isOpen ? "bg-raised/50" : ""}`} onClick={() => setOpen(isOpen ? null : s.id)} aria-expanded={isOpen}>
                 <td className="h-11 px-3">
                   <span className="flex items-center gap-3">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: color(s) }} />
@@ -195,7 +258,7 @@ export function SectorsView() {
                 </td>
                 <td className={`${CELL} text-muted`}>{compactNum(s.volume)}</td>
                 <td className={CELL}>
-                  <LeanBar longs={s.longs} shorts={s.shorts} />
+                  <LeanBar longs={s.longs} shorts={s.shorts} what="people over 7 days" />
                 </td>
               </tr>
               {isOpen ? (
