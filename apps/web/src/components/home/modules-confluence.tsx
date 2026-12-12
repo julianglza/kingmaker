@@ -170,7 +170,7 @@ function Detail({ a, hours, open, now }: { a: AssetConfluence; hours: string; op
           </span>
         </div>
       ) : null}
-      <SidesList sides={data} loading={loading} now={now} open={open} stacked />
+      <SidesList sides={data} loading={loading} now={now} open={open} expect={{ long: a.longs, short: a.shorts }} stacked />
       <Link href={`/asset/${a.assetId}`} tabIndex={open ? 0 : -1} className="tap mx-2 mt-1 flex h-8 items-center justify-center rounded-lg text-[12px] text-muted hover:bg-raised hover:text-fg">
         Open {a.symbol}
       </Link>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ago } from "@/lib/format";
 import type { AssetSides, Confluence, ConfluencePerson } from "@/lib/types";
-import { Avatar, Skeleton } from "../ui";
+import { Avatar, Bone, Skeleton } from "../ui";
 
 /**
  * The shared pieces of Confluence, the same wherever it shows: a stack of faces, one person's row,
@@ -135,6 +135,7 @@ export function SidesList({
   open = true,
   loading = false,
   more,
+  expect,
   stacked = false,
 }: {
   sides: Pick<AssetSides, "long" | "short"> | null | undefined;
@@ -142,10 +143,38 @@ export function SidesList({
   open?: boolean;
   loading?: boolean;
   more?: { long: number; short: number };
+  /** How many people each side will list, when already known: the list is that tall while it loads. */
+  expect?: { long: number; short: number };
   /** Always one column: for narrow modules. */
   stacked?: boolean;
 }) {
-  if (loading || !sides) return <Skeleton rows={3} height={40} shape="people" />;
+  const layout = `grid gap-x-4 gap-y-1 ${stacked || (expect ? expect.long === 0 || expect.short === 0 : false) ? "" : "@[560px]:grid-cols-2"}`;
+  if (loading || !sides) {
+    if (!expect) return <Skeleton rows={3} height={40} shape="people" />;
+    // The row already says how many stand on each side, so the list takes its full height at
+    // once and what sits under it moves one time, with the opening, not again when the names land.
+    return (
+      <div className={layout} aria-hidden>
+        {(["long", "short"] as const)
+          .filter((side) => expect[side] > 0)
+          .map((side) => (
+            <div key={side} className="min-w-0">
+              <p className={`px-2 pb-0.5 pt-1.5 text-[11px] font-medium ${side === "long" ? "text-up" : "text-down"}`}>
+                {side === "long" ? "Long" : "Short"} <span className="num">{expect[side]}</span>
+              </p>
+              {Array.from({ length: expect[side] }, (_, i) => (
+                <div key={i} className="flex h-10 items-center gap-2.5 px-2">
+                  <Bone className="h-[22px] w-[22px] shrink-0 !rounded-full" />
+                  <Bone className="h-2.5" style={{ width: `${28 + ((i * 17) % 30)}%` }} />
+                  <span className="flex-1" />
+                  <Bone className="h-2.5 w-9 shrink-0" />
+                </div>
+              ))}
+            </div>
+          ))}
+      </div>
+    );
+  }
   const groups = (
     [
       ["long", "Long", sides.long],

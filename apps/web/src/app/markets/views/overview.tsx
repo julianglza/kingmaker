@@ -43,7 +43,7 @@ function Gauge({ label, value, sub, spark, loading, index }: { label: string; va
     <div className="stagger relative min-w-0 px-4 pb-3.5 pt-3" style={stagger(index)}>
       <p className="label truncate">{label}</p>
       {loading ? (
-        <div className="skeleton mt-2 h-[38px] w-28" aria-hidden />
+        <div className="skeleton mt-1.5 h-[49px] w-28" aria-hidden />
       ) : (
         <>
           <p className="num mt-1.5 truncate text-[22px] leading-none tracking-[-0.025em]">{value}</p>
@@ -137,12 +137,18 @@ function SourcesPanel({ read, loading }: { read: SourcesRead | undefined; loadin
             <Bone className="h-10 w-28" />
             <Bone className="mb-1 h-[6px] flex-1 !rounded-full" />
           </div>
+          {/* Each block as tall as the one it stands in for, labels included, so nothing under the panel moves when it loads. */}
           <div className="grid border-t border-line md:grid-cols-2 md:divide-x md:divide-line">
-            <Skeleton rows={6} height={44} shape="list" />
-            <Skeleton rows={5} height={52} shape="list" />
+            <div className="min-h-[301px] pt-[32px]">
+              <Skeleton rows={6} height={44} shape="list" />
+            </div>
+            <div className="min-h-[301px] pt-[32px]">
+              <Skeleton rows={5} height={52} shape="list" />
+            </div>
           </div>
-          <div className="border-t border-line">
-            <Skeleton rows={4} height={64} shape="people" />
+          <div className="border-t border-line py-2">
+            <p className="label px-4 pb-1 pt-1">Last 24 hours</p>
+            <Skeleton rows={4} height={68} shape="people" />
           </div>
         </div>
       ) : (
@@ -224,7 +230,7 @@ function SourcesPanel({ read, loading }: { read: SourcesRead | undefined; loadin
           <div className="border-t border-line py-2">
             <p className="label px-4 pb-1 pt-1">Last 24 hours</p>
             {loading ? (
-              <Skeleton rows={4} height={64} shape="people" />
+              <Skeleton rows={4} height={68} shape="people" />
             ) : (read?.changes ?? []).length === 0 ? (
               <p className="px-4 py-2 text-[12.5px] text-faint">No new calls today</p>
             ) : (
@@ -379,7 +385,14 @@ export function OverviewView({ onOpen }: { onOpen: (tab: "sectors" | "coins") =>
 
         <div className="flex min-w-0 flex-col gap-3">
           <Panel title="Sectors" aside={<Segmented options={SECTOR_PERIODS} value={period} onChange={setPeriod} size="sm" />}>
-            <div className="px-3 pb-2">{boardLoading ? <Skeleton rows={12} height={27} shape="list" /> : <SectorBars data={board?.sectors ?? []} period={period} onOpen={() => onOpen("sectors")} />}</div>
+            <div className="px-3 pb-2">{boardLoading ? (
+                <div className="min-h-[423px]">
+                  <Skeleton rows={12} height={35} shape="list" />
+                </div>
+              ) : (
+                <SectorBars data={board?.sectors ?? []} period={period} onOpen={() => onOpen("sectors")} />
+              )}
+            </div>
             <button type="button" onClick={() => onOpen("sectors")} className="tap flex h-10 w-full items-center justify-center border-t border-line text-[12.5px] text-muted hover:bg-hover hover:text-fg">
               All sectors
             </button>

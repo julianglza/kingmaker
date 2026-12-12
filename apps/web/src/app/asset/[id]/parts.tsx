@@ -157,19 +157,19 @@ export function AssetConfluencePanel({ assetId, symbol, initial }: { assetId: st
 export function Rail({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <aside className="order-2 self-start lg:sticky lg:top-3 lg:order-1">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className={`tap panel flex h-11 w-full items-center justify-between px-4 text-[13.5px] font-medium lg:hidden ${open ? "rounded-b-none border-b-0" : ""}`}
-      >
+    <aside className="panel order-2 self-start overflow-hidden lg:sticky lg:top-3 lg:order-1">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="tap flex h-11 w-full items-center justify-between px-4 text-[13.5px] font-medium hover:bg-hover/60 lg:hidden">
         Market, returns and supply
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className={`text-faint transition-transform duration-300 ease-out-soft ${open ? "rotate-180" : ""}`}>
           <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      <div className={`panel divide-y divide-line overflow-hidden ${open ? "rounded-t-none" : "hidden"} lg:block lg:rounded-[var(--radius)]`}>{children}</div>
+      {/* Folds open and shut like every other row on a phone; on a wide screen it is always open. */}
+      <div className="expand lg:!grid-rows-[1fr] lg:!opacity-100" data-open={open}>
+        <div>
+          <div className="divide-y divide-line border-t border-line lg:border-t-0">{children}</div>
+        </div>
+      </div>
     </aside>
   );
 }

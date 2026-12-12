@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { startTransition, useEffect, useMemo, useState } from "react";
 import { usd } from "@/components/home/modules-market";
 import { useModule } from "@/components/home/use-module";
 import { Segmented, Tabs } from "@/components/segmented";
@@ -125,12 +125,18 @@ const ratio = (n: number | null) => (n === null ? "–" : `${(n * 100).toFixed(n
  * your sources talk about, or the 250 largest), then a column set: an overview, what the sources
  * say, returns over time, or valuation. Any column sorts; any row opens the coin.
  */
+const FIRST_ROWS = 24;
+
 export function CoinsView({ initial }: { initial?: string } = {}) {
   const [universe, setUniverse] = useState<Universe>(initial === "pools" ? "pools" : "sources");
   const [preset, setPreset] = useState<Preset>("overview");
   const [q, setQ] = useState("");
   const { data, loading, failed } = useModule<CoinRow[]>("coins", { universe: universe === "top" ? "top" : "sources" }, 30);
   const router = useRouter();
+  // Opening the tab draws the rows on screen first and the rest straight after, so the switch
+  // itself is never held up by a long table.
+  const [whole, setWhole] = useState(false);
+  useEffect(() => startTransition(() => setWhole(true)), []);
   const now = useNow();
   const on = useGrown();
   const all = useMemo(() => data ?? [], [data]);
@@ -266,7 +272,7 @@ export function CoinsView({ initial }: { initial?: string } = {}) {
           </>
         }
       >
-        {rows.map((c, i) => {
+        {(whole ? rows : rows.slice(0, FIRST_ROWS)).map((c, i) => {
           const href = coinHref(c);
           return (
             <tr key={c.cgId ?? c.assetId ?? i} className="row group cursor-pointer" onClick={() => router.push(href)}>
