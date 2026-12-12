@@ -28,21 +28,28 @@ const COLUMNS: Record<Key, (r: DerivativeRow) => number | string | null> = {
 function FundingBars({ rows }: { rows: DerivativeRow[] }) {
   const on = useGrown();
   const [hover, setHover] = useState<string | null>(null);
-  const max = Math.max(...rows.map((r) => Math.abs(r.funding ?? 0)), 1e-9);
+  // One market with funding far beyond the rest would shrink every other bar to a dot. The scale is
+  // set by the rest, and a bar past it runs to the edge with a break in it: off the chart, and marked so.
+  const sizes = rows.map((r) => Math.abs(r.funding ?? 0)).sort((a, b) => b - a);
+  const rest = sizes.find((v, i) => i > 0 && v > 0 && v * 2.5 < sizes[i - 1]!) ?? null;
+  const max = Math.max(rest !== null && sizes[0]! > rest * 2.5 ? rest : (sizes[0] ?? 0), 1e-9);
   return (
     <ul className="grid grid-cols-1 gap-x-8 border-t border-line px-4 py-2 @[760px]:grid-cols-2" onMouseLeave={() => setHover(null)}>
       {rows.map((r, i) => {
         const f = r.funding ?? 0;
-        const width = `${on ? Math.max(f === 0 ? 0 : 1.5, (Math.abs(f) / max) * 50) : 0}%`;
+        const beyond = Math.abs(f) > max * 1.001;
+        const width = `${on ? Math.max(f === 0 ? 0 : 1.5, Math.min(1, Math.abs(f) / max) * 50) : 0}%`;
+        // The break sits near the bar's outer end, on whichever side it grows toward.
+        const cut = beyond ? `linear-gradient(${f >= 0 ? "90deg" : "270deg"}, #000 78%, transparent 78%, transparent 84%, #000 84%)` : undefined;
         return (
-          <li key={r.id} className={`stagger flex h-8 min-w-0 items-center gap-2.5 ${FADE} ${dim(hover, r.id)}`} style={stagger(i)} onMouseEnter={() => setHover(r.id)} title={r.name}>
+          <li key={r.id} className={`stagger flex h-8 min-w-0 items-center gap-2.5 ${FADE} ${dim(hover, r.id)}`} style={stagger(i)} onMouseEnter={() => setHover(r.id)} title={beyond ? `${r.name}: far beyond the others, so its bar is cut short` : r.name}>
             <span className="flex w-[76px] shrink-0 items-center gap-2">
               <AssetIcon src={r.image} symbol={r.symbol} size={16} />
               <span className="truncate text-[13.5px] font-semibold">{r.symbol}</span>
             </span>
             <span className="relative h-full min-w-6 flex-1">
               <span className="absolute inset-y-1 left-1/2 w-px bg-line-strong" />
-              <span className={`absolute top-1/2 h-[5px] -translate-y-1/2 ${GROW} ${f >= 0 ? "left-1/2 rounded-r-full bg-up" : "right-1/2 rounded-l-full bg-down"}`} style={{ width, transitionDelay: `${Math.min(i, 12) * 22}ms` }} />
+              <span className={`absolute top-1/2 h-[5px] -translate-y-1/2 ${GROW} ${f >= 0 ? "left-1/2 rounded-r-full bg-up" : "right-1/2 rounded-l-full bg-down"}`} style={{ width, transitionDelay: `${Math.min(i, 12) * 22}ms`, maskImage: cut }} />
             </span>
             <span className={`num w-[70px] shrink-0 text-right text-[13.5px] ${tone(r.funding)}`}>{fundingPct(r.funding)}</span>
             <span className="num w-[64px] shrink-0 text-right text-[12.5px] text-muted">{usd(r.openInterest)}</span>
@@ -73,9 +80,9 @@ export function DerivativesView({ embedded = false }: { embedded?: boolean }) {
   return (
     <>
       {loading ? (
-        <div className="mb-3">
-          <Skeleton rows={1} height={300} />
-        </div>
+        <section className="panel mb-3 overflow-hidden">
+          <Skeleton rows={8} height={30} shape="list" />
+        </section>
       ) : all.length === 0 ? null : (
         <Lead>
           {embedded ? null : (

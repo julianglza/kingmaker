@@ -199,7 +199,9 @@ export async function sourcesRead(): Promise<SourcesRead> {
     ),
     query<{ asset_id: string; symbol: string; image_url: string | null; coingecko_id: string | null; n: number; longs: number; shorts: number; sources: number; headline: string | null; who: string; avatar: string | null; last_at: string }>(
       `select a.id as asset_id, a.symbol, a.image_url, a.coingecko_id, count(*)::int as n,
-              count(*) filter (where s.direction = 'long')::int as longs, count(*) filter (where s.direction = 'short')::int as shorts,
+              -- People, each once per side, like the confluence above it: not how many times they posted.
+              count(distinct coalesce(s.speaker_source_id, s.source_id)) filter (where s.direction = 'long')::int as longs,
+              count(distinct coalesce(s.speaker_source_id, s.source_id)) filter (where s.direction = 'short')::int as shorts,
               count(distinct coalesce(s.speaker_source_id, s.source_id))::int as sources,
               (array_agg(coalesce(s.headline, s.thesis) order by s.importance desc nulls last, s.called_at desc))[1] as headline,
               (array_agg(coalesce(p.name, src.name) order by s.importance desc nulls last, s.called_at desc))[1] as who,

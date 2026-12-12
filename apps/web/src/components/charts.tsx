@@ -177,7 +177,15 @@ export function StackedArea({ times, series, height = 260, format = (n: number) 
                   .map(([i, v]) => `L${x(i).toFixed(1)},${y(v).toFixed(1)}`)
                   .join("") +
                 "Z";
-              return <path key={s.key} d={d} fill={s.color} fillOpacity={hover ? 0.95 : 0.88} stroke="var(--surface)" strokeWidth={1} strokeLinejoin="round" />;
+              // A soft fill under a crisp top line, like every other area in the app: the bands read
+              // by their edges, and the chart does not turn into slabs of solid colour.
+              const top = upper.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+              return (
+                <g key={s.key}>
+                  <path d={d} fill={s.color} fillOpacity={hover ? 0.34 : 0.26} />
+                  <path d={top} fill="none" stroke={s.color} strokeWidth={1.25} strokeLinejoin="round" strokeOpacity={0.95} />
+                </g>
+              );
             })}
           </g>
           {timeTicks(times, plotW).map(({ i, label }, k, all) => (
@@ -368,7 +376,7 @@ export function Donut({ parts, size = 200, center, sub }: { parts: { key: string
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} role="img" aria-label={`Share: ${parts.map((p) => p.label).join(", ")}`} style={{ transform: on ? "rotate(0deg) scale(1)" : "rotate(-25deg) scale(0.94)", opacity: on ? 1 : 0, transition: "transform 0.9s var(--ease), opacity 0.5s var(--ease)" }}>
         {arcs.map((a) => (
-          <path key={a.key} d={a.d} fill={a.color} stroke="var(--surface)" strokeWidth={2} strokeLinejoin="round" style={{ opacity: hover && hover !== a.key ? 0.35 : 1, transition: "opacity 0.15s var(--ease)" }} onMouseEnter={() => setHover(a.key)} onMouseLeave={() => setHover(null)} />
+          <path key={a.key} d={a.d} fill={a.color} fillOpacity={0.9} stroke="var(--surface)" strokeWidth={2} strokeLinejoin="round" style={{ opacity: hover && hover !== a.key ? 0.35 : 1, transition: "opacity 0.15s var(--ease)" }} onMouseEnter={() => setHover(a.key)} onMouseLeave={() => setHover(null)} />
         ))}
       </svg>
       <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">

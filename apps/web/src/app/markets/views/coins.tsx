@@ -215,8 +215,9 @@ export function CoinsView({ initial }: { initial?: string } = {}) {
         empty={rows.length === 0 ? (failed ? "Could not load coins" : term ? "No coin matches" : "No coins yet") : null}
         head={
           <>
-            <Head id="rank" label="#" sort={sort} onSort={onSort} className="w-12 !px-2" />
-            <Head id="symbol" label="Coin" sort={sort} onSort={onSort} left sticky className="min-w-[200px]" />
+            {/* On a phone the rank and the full name step aside, so the first numbers are in view. */}
+            <Head id="rank" label="#" sort={sort} onSort={onSort} className="hidden w-12 !px-2 sm:table-cell" />
+            <Head id="symbol" label="Coin" sort={sort} onSort={onSort} left sticky className="min-w-[112px] sm:min-w-[200px]" />
             {preset === "overview" ? (
               <>
                 {h("price", "Price", "Latest")}
@@ -269,12 +270,12 @@ export function CoinsView({ initial }: { initial?: string } = {}) {
           const href = coinHref(c);
           return (
             <tr key={c.cgId ?? c.assetId ?? i} className="row group cursor-pointer" onClick={() => router.push(href)}>
-              <td className="num h-11 w-12 px-2 text-center text-[12.5px] text-faint">{c.rank ?? "–"}</td>
+              <td className="num hidden h-11 w-12 px-2 text-center text-[12.5px] text-faint sm:table-cell">{c.rank ?? "–"}</td>
               <td className={`h-11 px-3 ${STICKY}`}>
                 <Link href={href} onClick={(e) => e.stopPropagation()} className="flex min-w-0 items-center gap-2.5">
                   <AssetIcon src={c.image} symbol={c.symbol} size={20} />
                   <span className="text-[14px] font-semibold tracking-[-0.01em]">{c.symbol}</span>
-                  <span className="min-w-0 max-w-[150px] truncate text-[12.5px] text-muted">{c.name}</span>
+                  <span className="hidden min-w-0 max-w-[150px] truncate text-[12.5px] text-muted sm:inline">{c.name}</span>
                 </Link>
               </td>
               {preset === "overview" ? (

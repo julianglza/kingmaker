@@ -370,7 +370,7 @@ export function Chat({
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden><circle cx="8" cy="8" r="5.75" /><path d="M8 5v3l2 1.5" /></svg>
             </IconButton>
             {history ? (
-              <div className="pop panel absolute right-0 top-9 z-30 w-[300px] p-1.5 shadow-[0_20px_60px_-12px_rgb(0_0_0/0.65)]" role="menu">
+              <div className="pop panel floating absolute right-0 top-9 z-30 w-[300px] p-1.5 shadow-[0_20px_60px_-12px_rgb(0_0_0/0.65)]" role="menu">
                 {threads === null ? (
                   <div className="skeleton m-1 h-24 rounded-lg" />
                 ) : threads.length === 0 ? (
@@ -432,10 +432,7 @@ export function Chat({
         ) : messages.length === 0 ? (
           <div className="mx-auto flex h-full max-w-[520px] flex-col justify-center">
             <p className="rise text-[17px] font-medium tracking-[-0.01em]">Ask about your feed or the market</p>
-            <p className="rise mt-1.5 text-[12.5px] leading-relaxed text-muted" style={{ animationDelay: "60ms" }}>
-              It reads your sources&apos; calls, tracked wallets, your holdings, live CoinGecko data and the news, and draws charts. Conversations are saved.
-            </p>
-            <div className="mt-5 flex flex-col gap-2">
+            <div className="mt-4 flex flex-col gap-2">
               {suggestions.map((s, i) => (
                 <button
                   key={s}

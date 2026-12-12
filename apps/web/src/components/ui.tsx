@@ -63,9 +63,25 @@ export function Avatar({ src, name, size = 28, ring }: { src?: string | null; na
 export function AssetIcon({ src, symbol, size = 16 }: { src?: string | null; symbol: string; size?: number }) {
   // eslint-disable-next-line @next/next/no-img-element
   if (src) return <img src={src} alt="" width={size} height={size} className="shrink-0 rounded-full bg-raised" loading="lazy" />;
+  // No logo (an index, a stock or a commodity nobody lists): the ticker's own initials on a tint
+  // picked from its name, so it reads as that asset's mark and not as a picture that failed to load.
+  let hash = 0;
+  for (const ch of symbol) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const hue = hash % 360;
+  const letters = symbol.replace(/[^A-Za-z0-9]/g, "").slice(0, size >= 18 ? 2 : 1).toUpperCase() || "?";
   return (
-    <span style={{ width: size, height: size, fontSize: size * 0.5 }} className="grid shrink-0 place-items-center rounded-full bg-raised font-semibold text-muted">
-      {symbol.slice(0, 1)}
+    <span
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.round(size * (letters.length > 1 ? 0.4 : 0.52)),
+        background: `color-mix(in srgb, hsl(${hue} 70% 55%) 22%, var(--raised))`,
+        color: `color-mix(in srgb, hsl(${hue} 80% 70%) 85%, var(--fg))`,
+        boxShadow: `inset 0 0 0 1px color-mix(in srgb, hsl(${hue} 70% 55%) 28%, transparent)`,
+      }}
+      className="grid shrink-0 place-items-center rounded-full font-semibold leading-none tracking-[-0.02em]"
+    >
+      {letters}
     </span>
   );
 }
@@ -139,12 +155,168 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
-export function Skeleton({ rows = 5, height = 44 }: { rows?: number; height?: number }) {
+export type SkeletonShape = "bars" | "people" | "list" | "table" | "chart" | "text" | "tiles";
+
+/** A deterministic width for the nth placeholder line, so rows look like text of different lengths. */
+const widthOf = (i: number, min: number, span: number) => `${min + ((i * 37) % span)}%`;
+
+/** One block of the loading shimmer. */
+export function Bone({ className = "", style }: { className?: string; style?: CSSProperties }) {
+  return <span className={`skeleton block ${className}`} style={style} />;
+}
+
+/**
+ * What stands in for content while it loads, shaped like what is coming so nothing jumps when it
+ * arrives. `height` is one row's height, as the loaded rows have it.
+ * - people: a picture, a name and a line under it, a figure on the right (feed rows, leaderboards).
+ * - list: an icon, a label, a value on the right (watchlists, coin lists, tables in a module).
+ * - table: a header and rows of columns.
+ * - chart: a plot area with bars rising from its base.
+ * - text: a headline and lines of copy.
+ * - tiles: a grid of cards.
+ * - bars: plain blocks, for anything else.
+ */
+export function Skeleton({ rows = 5, height = 44, shape = "bars", columns = 5 }: { rows?: number; height?: number; shape?: SkeletonShape; columns?: number }) {
+  const list = Array.from({ length: rows }, (_, i) => i);
+  if (shape === "people") {
+    const face = Math.max(18, Math.min(44, Math.round(height * 0.5)));
+    return (
+      <div aria-hidden>
+        {list.map((i) => (
+          <div key={i} className="flex items-center gap-2.5 border-b border-line px-4 last:border-b-0" style={{ height }}>
+            <Bone className="shrink-0 !rounded-full" style={{ width: face, height: face }} />
+            <span className="flex min-w-0 flex-1 flex-col gap-2">
+              <Bone className="h-2.5" style={{ width: widthOf(i, 24, 22) }} />
+              {height >= 52 ? <Bone className="h-2.5" style={{ width: widthOf(i + 3, 48, 36) }} /> : null}
+            </span>
+            <Bone className="h-2.5 w-10 shrink-0" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (shape === "list") {
+    return (
+      <div aria-hidden>
+        {list.map((i) => (
+          <div key={i} className="flex items-center gap-2.5 px-4" style={{ height }}>
+            <Bone className="h-[18px] w-[18px] shrink-0 !rounded-full" />
+            <Bone className="h-2.5" style={{ width: widthOf(i, 18, 26) }} />
+            <span className="flex-1" />
+            <Bone className="h-2.5 w-12 shrink-0" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (shape === "table") {
+    return (
+      <div aria-hidden>
+        <div className="flex h-10 items-center gap-6 border-b border-line px-4">
+          <Bone className="h-2 w-24" />
+          <span className="flex flex-1 justify-end gap-10">
+            {Array.from({ length: columns }, (_, c) => (
+              <Bone key={c} className="hidden h-2 w-12 sm:block" />
+            ))}
+          </span>
+        </div>
+        {list.map((i) => (
+          <div key={i} className="flex items-center gap-2.5 border-b border-line px-4 last:border-b-0" style={{ height }}>
+            <Bone className="h-5 w-5 shrink-0 !rounded-full" />
+            <Bone className="h-2.5" style={{ width: `${70 + ((i * 29) % 60)}px` }} />
+            <span className="flex flex-1 justify-end gap-10">
+              {Array.from({ length: columns }, (_, c) => (
+                <Bone key={c} className={`h-2.5 w-12 ${c > 0 ? "hidden sm:block" : ""}`} />
+              ))}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (shape === "chart") {
+    return (
+      <div className="flex flex-col gap-3 p-4" aria-hidden>
+        {list.map((r) => (
+          <div key={r} className="flex items-end gap-[3px] overflow-hidden rounded-lg" style={{ height }}>
+            {Array.from({ length: 48 }, (_, i) => (
+              <Bone key={i} className="min-w-0 flex-1 !rounded-[2px]" style={{ height: `${28 + ((i * 53 + r * 17) % 61)}%` }} />
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (shape === "text") {
+    return (
+      <div className="flex flex-col gap-3 p-4" aria-hidden>
+        <Bone className="h-4 w-[82%]" />
+        <Bone className="h-4 w-[58%]" />
+        <span className="h-1" />
+        {list.map((i) => (
+          <Bone key={i} className="h-2.5" style={{ width: widthOf(i, 62, 34) }} />
+        ))}
+      </div>
+    );
+  }
+  if (shape === "tiles") {
+    return (
+      <div className="grid grid-cols-2 gap-2 p-3 @[420px]:grid-cols-3" aria-hidden>
+        {list.map((i) => (
+          <Bone key={i} className="!rounded-xl" style={{ height }} />
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-2 p-3" aria-hidden>
-      {Array.from({ length: rows }, (_, i) => (
+      {list.map((i) => (
         <div key={i} className="skeleton" style={{ height }} />
       ))}
+    </div>
+  );
+}
+
+/**
+ * A whole view that is loading, framed like the loaded one: an optional header (a picture, a name,
+ * a figure), a chart card, optionally two cards side by side, then a table or a list of people.
+ */
+export function PageSkeleton({ header = false, chart = 280, pair = false, rows = 10, list = "table" }: { header?: boolean; chart?: number; pair?: boolean; rows?: number; list?: "table" | "people" | null }) {
+  return (
+    <div className="flex flex-col gap-3" aria-hidden>
+      {header ? (
+        <div className="flex items-center gap-3 pb-1">
+          <Bone className="h-11 w-11 shrink-0 !rounded-full" />
+          <span className="flex flex-1 flex-col gap-2">
+            <Bone className="h-4 w-40" />
+            <Bone className="h-2.5 w-24" />
+          </span>
+          <Bone className="h-7 w-28" />
+        </div>
+      ) : null}
+      {chart > 0 ? (
+        <section className="panel overflow-hidden">
+          <div className="flex h-11 items-center px-4">
+            <Bone className="h-3 w-36" />
+          </div>
+          <Skeleton rows={1} height={chart} shape="chart" />
+        </section>
+      ) : null}
+      {pair ? (
+        <div className="grid gap-3 lg:grid-cols-2">
+          {[0, 1].map((k) => (
+            <section key={k} className="panel overflow-hidden">
+              <div className="flex h-11 items-center px-4">
+                <Bone className="h-3 w-32" />
+              </div>
+              <Skeleton rows={6} height={36} shape="list" />
+            </section>
+          ))}
+        </div>
+      ) : null}
+      {list ? (
+        <section className="panel overflow-hidden">{list === "table" ? <Skeleton rows={rows} height={44} shape="table" /> : <Skeleton rows={rows} height={96} shape="people" />}</section>
+      ) : null}
     </div>
   );
 }

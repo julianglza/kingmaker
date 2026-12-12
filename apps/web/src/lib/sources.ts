@@ -74,9 +74,13 @@ const HOSTS = (alias: string) => `(${alias}.kind = 'person' and exists (
  */
 async function sourceRows(id?: string): Promise<RawSource[]> {
   return query<RawSource>(
+    // A call made on a show counts for whoever said it, and for the show: a show's page lists
+    // everything said on it, so its figures count the same rows instead of reading zero above them.
     `with attributed as (
-       select coalesce(s.speaker_source_id, s.source_id) as who, s.type, s.outcome, s.return_pct, s.called_at
-         from signals s where s.status = 'active'
+       select w.who, w.who = coalesce(s.speaker_source_id, s.source_id) as own, s.type, s.outcome, s.return_pct, s.called_at
+         from signals s
+         cross join lateral (select coalesce(s.speaker_source_id, s.source_id) as who union select s.source_id) w
+        where s.status = 'active'
      )
      select src.id, src.kind, src.name, src.handle, src.avatar_url, src.muted, ${HOSTS("src")} as host,
             count(t.who)::int as signals,
@@ -88,7 +92,7 @@ async function sourceRows(id?: string): Promise<RawSource[]> {
             case when src.kind = 'x_account' then null else avg(t.return_pct) filter (where t.outcome in ('hit', 'miss'))::float8 end as avg_return,
             case when src.kind = 'x_account' then null else max(t.return_pct) filter (where t.outcome in ('hit', 'miss'))::float8 end as best,
             case when src.kind = 'x_account' then null else min(t.return_pct) filter (where t.outcome in ('hit', 'miss'))::float8 end as worst
-       from sources src left join attributed t on t.who = src.id
+       from sources src left join attributed t on t.who = src.id and (t.own or src.kind = 'show')
       ${id ? "where src.id = $1" : ""}
       group by src.id
       ${id ? "" : "having count(t.who) > 0 or src.muted"}
@@ -101,13 +105,15 @@ async function sourceRows(id?: string): Promise<RawSource[]> {
 async function records(limit: number, id?: string): Promise<Map<string, Mark[]>> {
   const rows = await query<{ who: string; id: string; outcome: string; return_pct: number | null; symbol: string | null }>(
     `select who, id, outcome, return_pct, symbol from (
-       select coalesce(s.speaker_source_id, s.source_id) as who, s.id, s.outcome, s.return_pct::float8 as return_pct, a.symbol,
+       select w.who, s.id, s.outcome, s.return_pct::float8 as return_pct, a.symbol,
               coalesce(s.resolved_at, s.called_at) as at,
-              row_number() over (partition by coalesce(s.speaker_source_id, s.source_id) order by coalesce(s.resolved_at, s.called_at) desc, s.id) as n
+              row_number() over (partition by w.who order by coalesce(s.resolved_at, s.called_at) desc, s.id) as n
          from signals s
-         join sources src on src.id = coalesce(s.speaker_source_id, s.source_id)
+         cross join lateral (select coalesce(s.speaker_source_id, s.source_id) as who union select s.source_id) w
+         join sources src on src.id = w.who
          left join assets a on a.id = s.asset_id
         where s.status = 'active' and s.outcome in ('hit', 'miss') and src.kind <> 'x_account'
+          and (w.who = coalesce(s.speaker_source_id, s.source_id) or src.kind = 'show')
           ${id ? "and src.id = $2" : ""}
      ) r where n <= $1 order by who, at, id`,
     id ? [limit, id] : [limit],
@@ -385,12 +391,21 @@ const ACCOUNT_STATS = `
                 count(*) filter (where type = 'call')::int as calls
            from signals where status = 'active' group by 1
        ),
+       -- A show's own count is everything said on it, whoever said it: with its calls credited to
+       -- its hosts and guests it would otherwise read "0 calls" beside a full list of people.
+       show_counts as (
+         select source_id, count(*)::int as signals, count(*) filter (where type = 'call')::int as calls
+           from signals where status = 'active' group by 1
+       ),
        accounts as (
          select src.id, src.kind, src.name, src.handle, src.avatar_url, src.muted, ${HOSTS("src")} as host,
-                coalesce(i.items, 0) as items, coalesce(g.signals, 0) as signals, coalesce(g.calls, 0) as calls, i.last_item_at
+                coalesce(i.items, 0) as items,
+                coalesce(case when src.kind = 'show' then sc.signals else g.signals end, 0) as signals,
+                coalesce(case when src.kind = 'show' then sc.calls else g.calls end, 0) as calls, i.last_item_at
            from sources src
            left join item_counts i on i.source_id = src.id
            left join signal_counts g on g.who = src.id
+           left join show_counts sc on sc.source_id = src.id
        )`;
 
 function account(a: RawAccount): ManagedAccount {
@@ -733,4 +748,37 @@ export async function heardOn(id: string): Promise<{ id: string; name: string }[
       group by sh.id, sh.name order by count(*) desc, sh.name`,
     [id],
   );
+}
+
+/** What a source's page says about them beyond the numbers: their own words, and where to find them. */
+export interface SourceAbout {
+  bio: string | null;
+  /** Their X handle: their own, or the account a show guest is linked to. */
+  handle: string | null;
+  /** Their channel, site or wallet. */
+  link: { href: string; label: string } | null;
+}
+
+export async function sourceAbout(id: string): Promise<SourceAbout | null> {
+  if (!isUuid(id)) return null;
+  const rows = await query<{ kind: string; bio: string | null; url: string | null; handle: string | null; external_id: string; linked: string | null }>(
+    `select s.kind, s.bio, s.url, s.handle, s.external_id,
+            (select x.handle from sources x where x.id::text = s.meta->>'sameAsSourceId' and x.kind = 'x_account') as linked
+       from sources s where s.id = $1`,
+    [id],
+  );
+  const r = rows[0];
+  if (!r) return null;
+  const link =
+    r.kind === "trader"
+      ? { href: `https://app.hyperliquid.xyz/explorer/address/${r.external_id}`, label: "Wallet on Hyperliquid" }
+      : r.kind === "show" && r.url
+        ? { href: r.url, label: /youtube\.com/.test(r.url) ? "YouTube channel" : "Website" }
+        : r.kind === "publication" && r.url && /^https?:\/\//.test(r.url)
+          ? { href: r.url, label: "Website" }
+          : null;
+  // An X account's bio is X's content and has to match X at all times; the stored copy can fall
+  // behind, so the page links to the profile instead of repeating it.
+  const bio = r.kind === "x_account" ? null : r.bio?.trim() || null;
+  return { bio, handle: r.handle ?? r.linked ?? null, link };
 }

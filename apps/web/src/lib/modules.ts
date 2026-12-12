@@ -8,9 +8,23 @@ import { findPair } from "./pairs";
 import { hiddenSources, shown } from "./visibility";
 import type { FeedItem, Position, WatchRow } from "./types";
 import { context } from "./byline";
+import { price as formatPrice } from "./format";
 import { callConfluence } from "./confluence";
 
 const DAY = 86_400_000;
+
+/**
+ * A wallet's position is stored as a sentence: "AguilaTrades opened a 40x long on BTC: $70.84M at
+ * 46715.5." Every row already shows the trader's name, so the line starts at the verb, and its
+ * entry is written the way prices are everywhere else.
+ */
+export function tradeLine(text: string | null, name: string): string | null {
+  if (!text) return text;
+  let line = text.trim();
+  if (line.toLowerCase().startsWith(`${name.toLowerCase()} `)) line = line.slice(name.length + 1);
+  line = line.replace(/ at (\d+(?:\.\d+)?)\.?$/, (_, n: string) => ` at ${formatPrice(Number(n))}`);
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}
 
 /**
  * A take has no time frame of its own, so it is followed for a fixed week: its figure is the move
@@ -133,8 +147,8 @@ export async function feedItems(filter: FeedFilter, limit: number, extra: { asse
       // A wallet position is a call like any other; its source (sourceKind "trader") says it is a real Hyperliquid position.
       kind: isTrade ? "call" : r.type,
       direction: r.direction,
-      thesis: r.thesis,
-      headline: r.headline,
+      thesis: isTrade ? (tradeLine(r.thesis, r.source_name) ?? r.thesis) : r.thesis,
+      headline: isTrade ? tradeLine(r.headline, r.source_name) : r.headline,
       leverage: r.leverage,
       calledAt: new Date(r.called_at).toISOString(),
       timeEstimated: r.time_estimated === true,

@@ -7,6 +7,7 @@ import type { CoinCard, Derivatives, Rwa, ScreenerPool, Stablecoins, Treasuries 
 import type { WatchRow } from "@/lib/types";
 import { AnimatedNumber } from "../animated-number";
 import { Segmented } from "../segmented";
+import { Select } from "../select";
 import { AssetIcon, Empty, Skeleton } from "../ui";
 import { Frame, useConfig, type ModuleDef } from "./frame";
 import { useModule } from "./use-module";
@@ -274,23 +275,19 @@ function CoinBody({ data }: { data: CoinCard }) {
 
 function Coin() {
   const [cfg, setCfg] = useConfig("coin", { asset: "BTC" });
-  const { data: watch } = useModule<WatchRow[]>("watchlist", {}, 15);
+  const { data: watch, failed } = useModule<WatchRow[]>("watchlist", {}, 15);
   const { data, loading } = useModule<CoinCard | null>("coin", { asset: cfg.asset }, 120);
   const symbols = [...new Set(["BTC", "ETH", "SOL", "HYPE", cfg.asset, ...(watch ?? []).map((a) => a.symbol)])].slice(0, 31);
   return (
-    <Frame
+    <Frame failed={failed}
       id="coin"
       title="Coin profile"
       href={data ? `/asset/${data.assetId}` : undefined}
       controls={
-        <select value={cfg.asset} onChange={(e) => setCfg({ asset: e.target.value })} aria-label="Asset" className="tap h-6 rounded-md border border-line bg-raised px-1.5 text-[12.5px] outline-none hover:border-line-strong">
-          {symbols.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
+        <Select size="sm" align="right" label="Asset" value={cfg.asset} onChange={(asset) => setCfg({ asset })} options={symbols.map((s) => ({ value: s, label: s }))} className="w-[76px]" />
       }
     >
-      {loading ? <Skeleton rows={3} height={44} /> : !data ? <Empty title="No profile for this asset" /> : <CoinBody key={data.id} data={data} />}
+      {loading ? <Skeleton rows={5} shape="text" /> : !data ? <Empty title="No profile for this asset" /> : <CoinBody key={data.id} data={data} />}
     </Frame>
   );
 }
@@ -370,10 +367,10 @@ function ScreenerBody({ pools }: { pools: ScreenerPool[] }) {
 
 function Screener() {
   const [cfg, setCfg] = useConfig("screener", { sort: "h6_trending" });
-  const { data, loading } = useModule<ScreenerPool[]>("screener", { network: "solana", sort: cfg.sort, liquidity: "100000" }, 120);
+  const { data, loading, failed } = useModule<ScreenerPool[]>("screener", { network: "solana", sort: cfg.sort, liquidity: "100000" }, 120);
   const rows = data ?? [];
   return (
-    <Frame
+    <Frame failed={failed}
       id="screener"
       title="Solana pools"
       href="/markets?tab=onchain"
@@ -383,7 +380,7 @@ function Screener() {
         </Fit>
       }
     >
-      {loading ? <Skeleton rows={8} height={32} /> : rows.length === 0 ? <Empty title="No pools match" /> : <ScreenerBody key={cfg.sort} pools={rows} />}
+      {loading ? <Skeleton rows={8} height={32} shape="list" /> : rows.length === 0 ? <Empty title="No pools match" /> : <ScreenerBody key={cfg.sort} pools={rows} />}
     </Frame>
   );
 }
@@ -444,10 +441,10 @@ function TreasuryBody({ data }: { data: Treasuries }) {
 
 function TreasuryModule() {
   const [cfg, setCfg] = useConfig("treasuries", { coin: "BTC" });
-  const { data, loading } = useModule<Treasuries>("treasuries", { coin: cfg.coin }, 3600);
+  const { data, loading, failed } = useModule<Treasuries>("treasuries", { coin: cfg.coin }, 3600);
   return (
-    <Frame id="treasuries" title="Treasuries" href="/markets?tab=treasuries" controls={<Segmented size="sm" options={TREASURY_TABS} value={cfg.coin} onChange={(coin) => setCfg({ coin })} />}>
-      {loading ? <Skeleton rows={8} height={32} /> : !data || data.companies.length === 0 ? <Empty title="No treasury data" /> : <TreasuryBody key={cfg.coin} data={data} />}
+    <Frame failed={failed} id="treasuries" title="Treasuries" href="/markets?tab=treasuries" controls={<Segmented size="sm" options={TREASURY_TABS} value={cfg.coin} onChange={(coin) => setCfg({ coin })} />}>
+      {loading ? <Skeleton rows={8} height={32} shape="list" /> : !data || data.companies.length === 0 ? <Empty title="No treasury data" /> : <TreasuryBody key={cfg.coin} data={data} />}
     </Frame>
   );
 }
@@ -519,7 +516,7 @@ function DerivativesBody({ data }: { data: Derivatives }) {
 /** Hyperliquid alone: who pays whom, as an annualized rate either side of zero. */
 function HyperliquidFunding() {
   const { data, loading } = useModule<FundingRow[]>("funding", {}, 600);
-  if (loading) return <Skeleton rows={6} height={24} />;
+  if (loading) return <Skeleton rows={8} height={24} shape="list" />;
   if (!data || data.length === 0) return <Empty title="No funding data" />;
   return <FundingBody data={data} />;
 }
@@ -563,10 +560,10 @@ const VENUES = [
 function DerivativesModule() {
   const [cfg, setCfg] = useConfig("derivatives", { venue: "all" });
   const hl = cfg.venue === "hyperliquid";
-  const { data, loading } = useModule<Derivatives>("derivatives", {}, 300);
+  const { data, loading, failed } = useModule<Derivatives>("derivatives", {}, 300);
   return (
-    <Frame id="derivatives" title="Perps" href="/markets?tab=derivatives" controls={<Segmented size="sm" options={VENUES} value={cfg.venue} onChange={(venue) => setCfg({ venue })} />}>
-      {hl ? <HyperliquidFunding /> : loading ? <Skeleton rows={8} height={32} /> : !data || data.rows.length === 0 ? <Empty title="No derivatives data" /> : <DerivativesBody data={data} />}
+    <Frame failed={failed} id="derivatives" title="Perps" href="/markets?tab=derivatives" controls={<Segmented size="sm" options={VENUES} value={cfg.venue} onChange={(venue) => setCfg({ venue })} />}>
+      {hl ? <HyperliquidFunding /> : loading ? <Skeleton rows={8} height={32} shape="list" /> : !data || data.rows.length === 0 ? <Empty title="No derivatives data" /> : <DerivativesBody data={data} />}
     </Frame>
   );
 }
@@ -611,6 +608,20 @@ function PegStrip({ coins, hover, setHover, on }: { coins: Stablecoins["coins"];
           <>
             <span className="absolute inset-y-0 rounded-md bg-raised/60" style={{ left: w / 2 - band, width: band * 2 }} />
             <span className="absolute inset-y-0 left-1/2 w-px bg-line-strong" />
+            {/* The coins away from the peg are named beside their dot; the rest are named on hover. */}
+            {dots
+              .filter(({ c }) => Math.abs(c.pegBps ?? 0) > 10)
+              .sort((a, b) => Math.abs(b.c.pegBps ?? 0) - Math.abs(a.c.pegBps ?? 0))
+              .slice(0, 3)
+              .map(({ c, x, y, r }) => (
+                <span
+                  key={`l-${c.id}`}
+                  className={`num pointer-events-none absolute -translate-y-1/2 whitespace-nowrap text-[10px] ${pegTone(c.pegBps)} transition-opacity duration-500 ${on ? "opacity-100" : "opacity-0"}`}
+                  style={x > w / 2 ? { right: w - x + r + 4, top: h / 2 + y } : { left: x + r + 4, top: h / 2 + y }}
+                >
+                  {c.symbol}
+                </span>
+              ))}
             {dots.map(({ c, x, y, r }) => (
               <span
                 key={c.id}
@@ -625,7 +636,7 @@ function PegStrip({ coins, hover, setHover, on }: { coins: Stablecoins["coins"];
       </div>
       <div className="num mt-1 flex shrink-0 justify-between text-[11px] text-faint">
         <span>−{range} bps</span>
-        <span>$1.0000</span>
+        <span title="Each dot is one stablecoin: its place is how far it trades from $1, its size is its supply">$1.0000</span>
         <span>+{range} bps</span>
       </div>
     </div>
@@ -706,10 +717,10 @@ function StablesBody({ data }: { data: Stablecoins }) {
 }
 
 function Stables() {
-  const { data, loading } = useModule<Stablecoins>("stables", {}, 300);
+  const { data, loading, failed } = useModule<Stablecoins>("stables", {}, 300);
   return (
-    <Frame id="stables" title="Stablecoins" href="/markets?tab=stablecoins">
-      {loading ? <Skeleton rows={8} height={32} /> : !data || data.coins.length === 0 ? <Empty title="No stablecoin data" /> : <StablesBody data={data} />}
+    <Frame failed={failed} id="stables" title="Stablecoins" href="/markets?tab=stablecoins">
+      {loading ? <Skeleton rows={8} height={32} shape="list" /> : !data || data.coins.length === 0 ? <Empty title="No stablecoin data" /> : <StablesBody data={data} />}
     </Frame>
   );
 }
@@ -783,9 +794,9 @@ function RwaBody({ data }: { data: Rwa }) {
 
 function RwaModule() {
   const [cfg, setCfg] = useConfig("rwa", { type: "stock" });
-  const { data, loading } = useModule<Rwa>("rwa", { type: cfg.type }, 300);
+  const { data, loading, failed } = useModule<Rwa>("rwa", { type: cfg.type }, 300);
   return (
-    <Frame
+    <Frame failed={failed}
       id="rwa"
       title="RWA"
       href="/markets?tab=rwa"
@@ -795,7 +806,7 @@ function RwaModule() {
         </Fit>
       }
     >
-      {loading ? <Skeleton rows={8} height={32} /> : !data || data.rows.length === 0 ? <Empty title="Nothing tokenized here yet" /> : <RwaBody key={cfg.type} data={data} />}
+      {loading ? <Skeleton rows={8} height={32} shape="list" /> : !data || data.rows.length === 0 ? <Empty title="Nothing tokenized here yet" /> : <RwaBody key={cfg.type} data={data} />}
     </Frame>
   );
 }

@@ -37,13 +37,17 @@ interface ChartCall {
 interface Pin {
   key: string;
   x: number;
+  /** The first and last call the pin stands for, in pixels. */
+  left: number;
+  right: number;
   y: number;
   direction: "long" | "short";
   calls: ChartCall[];
   focused: boolean;
 }
 
-const PIN_GAP = 20;
+/** Calls closer together than a face and its count badge share one pin, so pins never overlap. */
+const PIN_GAP = 32;
 
 function CallPin({ pin, width }: { pin: Pin; width: number }) {
   const long = pin.direction === "long";
@@ -101,7 +105,33 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
  * Candlestick chart for one asset with every call from the feed marked on it. `asset` is an asset
  * id or a ticker. `focus` highlights one call and draws its stated levels.
  */
-export function AssetChart({ asset, initialDays = 30, levels = [], focusTime, header = true, fill = false, height = 320, footer = false, aside }: { asset: string; initialDays?: number; levels?: ChartLevel[]; focusTime?: number; header?: boolean; fill?: boolean; height?: number; footer?: boolean; aside?: ReactNode }) {
+export function AssetChart({
+  asset,
+  initialDays = 30,
+  levels = [],
+  focusTime,
+  header = true,
+  showPrice = true,
+  livePrice,
+  fill = false,
+  height = 320,
+  footer = false,
+  aside,
+}: {
+  asset: string;
+  initialDays?: number;
+  levels?: ChartLevel[];
+  focusTime?: number;
+  header?: boolean;
+  /** Off where the page already shows the price beside the chart: the header then gives the period's change alone, and a candle's price while one is under the pointer. */
+  showPrice?: boolean;
+  /** The price the page already shows, so the chart's own tag reads the same to the dollar. */
+  livePrice?: number | null;
+  fill?: boolean;
+  height?: number;
+  footer?: boolean;
+  aside?: ReactNode;
+}) {
   const [days, setDays] = useState(String(initialDays));
   const { data, loading } = useModule<ChartData | null>("chart", { asset, days }, 30);
   const ref = useRef<HTMLDivElement>(null);
@@ -125,17 +155,28 @@ export function AssetChart({ asset, initialDays = 30, levels = [], focusTime, he
       handleScale: { mouseWheel: false, pinch: true },
       handleScroll: { vertTouchDrag: false },
     });
+    // When the price is still at a call's entry, the entry's own tag says where it is: a second
+    // tag for the latest price would sit against it.
+    const latest = livePrice ?? data.price ?? data.points[data.points.length - 1]!.close;
+    const atEntry = levels.some((l) => l.kind === "entry" && Math.abs(l.price / latest - 1) < 0.004);
     const series = chart.addSeries(CandlestickSeries, {
+      lastValueVisible: !atEntry,
       upColor: css("--up"),
       downColor: css("--down"),
       borderVisible: false,
       wickUpColor: css("--up"),
       wickDownColor: css("--down"),
       priceLineColor: css("--line-strong"),
-      priceFormat: { type: "price", precision: small ? 5 : 2, minMove: small ? 0.00001 : 0.01 },
+      // Prices on the axis read as they do everywhere else: "$100,000", "$22.25", never "100000.00".
+      priceFormat: { type: "custom", formatter: (p: number) => price(p), minMove: small ? 0.00001 : 0.01 },
     });
     const seen = new Set<number>();
     const points = data.points.filter((p) => (seen.has(p.time) ? false : (seen.add(p.time), true))).sort((a, b) => a.time - b.time);
+    // The last candle closes at the live price, so the tag on the scale agrees with the price shown
+    // everywhere else instead of trailing it by however old the candle is.
+    const end = points[points.length - 1];
+    const live = livePrice ?? data.price;
+    if (end && live !== null && live > 0) points[points.length - 1] = { ...end, close: live, high: Math.max(end.high, live), low: Math.min(end.low, live) };
     series.setData(points.map((p) => ({ ...p, time: p.time as UTCTimestamp })));
 
     // Each call sits on the candle it happened in. Calls that would overlap share one pin.
@@ -159,13 +200,18 @@ export function AssetChart({ asset, initialDays = 30, levels = [], focusTime, he
             .sort((a, b) => a.x - b.x);
           for (const m of side) {
             const last = next[next.length - 1];
-            if (last && last.direction === direction && m.x - last.x < PIN_GAP) {
+            // Joined while they keep touching, up to three faces wide: past that a new pin starts,
+            // so one pin never stands for a whole month.
+            if (last && last.direction === direction && m.x - last.right < PIN_GAP && m.x - last.left < PIN_GAP * 3) {
               // The opened call is always the face of its pin.
               if (m.focused) last.calls.unshift(m.call);
               else last.calls.push(m.call);
               last.focused ||= m.focused;
               last.y = direction === "long" ? Math.max(last.y, m.y) : Math.min(last.y, m.y);
-            } else next.push({ key: `${direction}${m.call.id}`, x: m.x, y: m.y, direction, calls: [m.call], focused: m.focused });
+              // The pin sits in the middle of the calls it stands for.
+              last.right = m.x;
+              last.x = (last.left + last.right) / 2;
+            } else next.push({ key: `${direction}${m.call.id}`, x: m.x, left: m.x, right: m.x, y: m.y, direction, calls: [m.call], focused: m.focused });
           }
         }
         setPins(next);
@@ -179,7 +225,9 @@ export function AssetChart({ asset, initialDays = 30, levels = [], focusTime, he
       const bar = param.seriesData.get(series) as { open: number; close: number } | undefined;
       setHover(bar ? { open: bar.open, close: bar.close } : null);
     });
-    chart.timeScale().fitContent();
+    // A little room either side of the candles, so the first and last date labels are not cut by
+    // the edge of the plot or the price scale.
+    chart.timeScale().setVisibleLogicalRange({ from: -Math.max(2, points.length * 0.03), to: points.length - 1 + Math.max(3, points.length * 0.04) });
     chart.timeScale().subscribeVisibleLogicalRangeChange(place);
     const resize = new ResizeObserver(place);
     resize.observe(el);
@@ -191,7 +239,7 @@ export function AssetChart({ asset, initialDays = 30, levels = [], focusTime, he
       chart.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, days, levelKey, focusTime]);
+  }, [data, days, levelKey, focusTime, livePrice]);
 
   const shown = hover?.close ?? data?.price ?? null;
   const first = data?.points[0]?.open;
@@ -201,8 +249,9 @@ export function AssetChart({ asset, initialDays = 30, levels = [], focusTime, he
       {header ? (
         <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-3">
           <div className="flex items-baseline gap-2">
-            <span className="num text-[18px] leading-none">{price(shown)}</span>
-            <span className={`num text-[11.5px] ${tone(change)}`}>{pct(change)}</span>
+            {showPrice || hover ? <span className="num text-[18px] leading-none">{price(shown)}</span> : null}
+            <span className={`num ${showPrice || hover ? "text-[11.5px]" : "text-[13.5px]"} ${tone(change)}`}>{pct(change)}</span>
+            {showPrice || hover ? null : <span className="text-[12.5px] text-faint">over {RANGES.find((r) => r.value === days)?.label ?? ""}</span>}
           </div>
           <Segmented size="sm" options={RANGES} value={days} onChange={setDays} />
         </div>

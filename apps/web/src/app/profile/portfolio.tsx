@@ -169,7 +169,7 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
               </svg>
             </button>
             {menu ? (
-              <div className="rise panel absolute right-0 top-10 z-30 w-[260px] p-1.5 shadow-[0_20px_60px_-12px_rgb(0_0_0/0.65)]" role="menu">
+              <div className="rise panel floating absolute right-0 top-10 z-30 w-[260px] p-1.5 shadow-[0_20px_60px_-12px_rgb(0_0_0/0.65)]" role="menu">
                 {solana.map((w) => (
                   <div key={w.id} className="group flex items-center rounded-lg hover:bg-raised">
                     <button role="menuitemradio" aria-checked={w.address === address} onClick={() => choose(w)} className="flex h-10 min-w-0 flex-1 items-center gap-2.5 px-2.5 text-left">

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 export interface HomeContext {
+  /** Phones and narrow windows: modules sit in one column and the page itself scrolls. */
+  stacked?: boolean;
   editing: boolean;
   remove: (key: string) => void;
   config: Record<string, Record<string, string>>;
@@ -18,7 +20,38 @@ export function useConfig(key: string, defaults: Record<string, string>) {
 }
 
 /** The shell every module sits in: a title bar that doubles as the drag handle, and a scrolling body. */
-export function Frame({ id, title, href, controls, children }: { id: string; title: string; href?: string; controls?: ReactNode; children: ReactNode }) {
+/**
+ * A module whose data could not be loaded says so and offers another try, instead of looking like
+ * a module with nothing in it. Retrying asks every module on screen to load again.
+ */
+export function Failed({ what = "This" }: { what?: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="settle grid h-full min-h-[120px] place-items-center px-6 py-6 text-center">
+      <div>
+        <p className="text-[13.5px] font-medium">{what} couldn&apos;t load</p>
+        <p className="mt-1 text-[12.5px] text-muted">It&apos;s on our side. Your data is fine.</p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            window.dispatchEvent(new Event("kingmaker:reload"));
+            setTimeout(() => setBusy(false), 1500);
+          }}
+          className="tap mt-3 inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-3 text-[12.5px] text-muted hover:border-line-strong hover:text-fg disabled:opacity-50"
+        >
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden className={busy ? "animate-spin" : ""}>
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" />
+          </svg>
+          {busy ? "Trying" : "Try again"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function Frame({ id, title, href, controls, failed = false, children }: { id: string; title: string; href?: string; controls?: ReactNode; /** The module's data failed to load and there is nothing older to show. */ failed?: boolean; children: ReactNode }) {
   const { editing, remove } = useContext(HomeCtx);
   const body = useRef<HTMLDivElement>(null);
   const more = useMore(body);
@@ -31,11 +64,11 @@ export function Frame({ id, title, href, controls, children }: { id: string; tit
           </svg>
         ) : null}
         {href && !editing ? (
-          <Link href={href} className="tap text-[12.5px] font-medium hover:text-muted">
+          <Link href={href} className="tap shrink-0 whitespace-nowrap text-[12.5px] font-medium hover:text-muted">
             {title}
           </Link>
         ) : (
-          <h2 className="text-[12.5px] font-medium">{title}</h2>
+          <h2 className="shrink-0 whitespace-nowrap text-[12.5px] font-medium">{title}</h2>
         )}
         <div className="no-drag ml-auto flex min-w-0 items-center gap-1.5">
           {controls}
@@ -49,7 +82,7 @@ export function Frame({ id, title, href, controls, children }: { id: string; tit
         </div>
       </div>
       <div ref={body} data-more={more} className="module-body scroll-thin @container min-h-0 flex-1">
-        {children}
+        {failed ? <Failed what={title} /> : children}
       </div>
     </section>
   );

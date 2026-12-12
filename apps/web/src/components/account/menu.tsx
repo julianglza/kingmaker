@@ -126,7 +126,7 @@ export function AccountMenu({ me }: { me: ViewerSummary }) {
               ref={box}
               role="menu"
               style={place}
-              className="rise panel fixed z-[90] p-1.5 shadow-[0_20px_60px_-12px_rgb(0_0_0/0.65)]"
+              className="rise panel floating fixed z-[90] p-1.5 shadow-[0_20px_60px_-12px_rgb(0_0_0/0.65)]"
             >
               <div className="flex items-center gap-2.5 px-2 pb-2.5 pt-1.5">
                 <Avatar src={me.avatarUrl} seed={me.seed} name={me.name} size={32} />

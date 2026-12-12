@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { PageHeader, Skeleton } from "@/components/ui";
+import { PageHeader, PageSkeleton } from "@/components/ui";
 import { myCatalog, sourceManager } from "@/lib/sources";
 import { canSave, isAdmin, ownerOf, viewer } from "@/lib/viewer";
 import { AddFeed } from "./controls";
@@ -25,13 +25,13 @@ async function Views() {
   return (
     <SourceTabs
       mine={
-        <Suspense fallback={<Skeleton rows={4} height={64} />}>
+        <Suspense fallback={<PageSkeleton chart={0} rows={8} />}>
           <Mine />
         </Suspense>
       }
       manage={
         admin ? (
-          <Suspense fallback={<Skeleton rows={4} height={64} />}>
+          <Suspense fallback={<PageSkeleton chart={0} rows={8} />}>
             <Manage />
           </Suspense>
         ) : null
@@ -44,7 +44,7 @@ export default function SourcesPage() {
   return (
     <div className="mx-auto max-w-[1100px]">
       <PageHeader title="Sources" />
-      <Suspense fallback={<Skeleton rows={3} height={140} />}>
+      <Suspense fallback={<PageSkeleton chart={0} rows={8} />}>
         <Views />
       </Suspense>
     </div>

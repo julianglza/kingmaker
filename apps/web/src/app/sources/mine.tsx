@@ -62,7 +62,7 @@ function Meta({ a, now }: { a: MyAccount; now: number }) {
       {a.calls} <span className="font-sans">{a.calls === 1 ? "call" : "calls"}</span> · {takes} <span className="font-sans">{takes === 1 ? "take" : "takes"}</span>
     </span>,
   );
-  if (a.lastItemAt) parts.push(<span key="t" className="font-sans">{ago(a.lastItemAt, now)} ago</span>);
+  if (a.lastItemAt) parts.push(<span key="t" className="font-sans" title="Last active">{ago(a.lastItemAt, now)}</span>);
   return (
     <span className="num mt-0.5 block truncate text-[11px] text-faint">
       {parts.map((p, i) => (

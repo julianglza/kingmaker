@@ -31,14 +31,16 @@
   --radius: 16px;
   --nav: 216px;
   /* Chart series, in fixed order (validated for colour-blind separation on the dark surface). */
-  --s1: #3987e5;
-  --s2: #d95926;
-  --s3: #199e70;
-  --s4: #c98500;
-  --s5: #d55181;
-  --s6: #0ca30c;
-  --s7: #9085e9;
-  --s8: #e66767;
+  /* Chart series: the app's violet first, then quiet companions. None is the up green or the down
+     red, which mean gain and loss everywhere else. */
+  --s1: #9d8cff;
+  --s2: #5aa9e6;
+  --s3: #45c8bd;
+  --s4: #f0b545;
+  --s5: #e58fb8;
+  --s6: #9ab973;
+  --s7: #c9bdff;
+  --s8: #f0906f;
   --s-other: #4a4a52;
 }
 
@@ -130,6 +132,12 @@ body {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
 }
 
+/* A panel that floats over content (a menu, a popover): fully opaque, so nothing shows through it. */
+.panel.floating {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
 /* Shared interaction feel: quick, soft, never bouncy. */
 .tap {
   transition:
@@ -177,14 +185,18 @@ body {
 }
 
 .skeleton {
-  background: linear-gradient(90deg, var(--raised) 0%, var(--hover) 50%, var(--raised) 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.3s linear infinite;
-  border-radius: 8px;
+  /* A soft light passing over a quiet block: enough to say "loading", not enough to flicker. */
+  background: linear-gradient(100deg, var(--raised) 0%, var(--raised) 38%, var(--hover) 50%, var(--raised) 62%, var(--raised) 100%);
+  background-size: 250% 100%;
+  animation: shimmer 1.7s var(--ease) infinite;
+  border-radius: 6px;
 }
 @keyframes shimmer {
+  from {
+    background-position: 130% 0;
+  }
   to {
-    background-position: -200% 0;
+    background-position: -130% 0;
   }
 }
 

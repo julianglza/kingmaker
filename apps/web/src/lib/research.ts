@@ -706,5 +706,5 @@ export function suggestionsFrom(brief: BriefData | null, hasWallet: boolean): st
   out.push("Where do my sources and the tracked wallets disagree right now?");
   out.push("Which guests and traders have the best record in the last 30 days?");
   out.push("Why is the market moving today?");
-  return [...new Set(out)].slice(0, 4);
+  return [...new Set(out)].slice(0, 3);
 }

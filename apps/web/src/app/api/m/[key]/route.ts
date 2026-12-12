@@ -33,7 +33,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
           // Where people stand, asset by asset: the last day or the last week.
           const hours = CONFLUENCE_HOURS.includes(Number(q.get("hours"))) ? Number(q.get("hours")) : 168;
           const rank = CONFLUENCE_RANKS.includes(q.get("rank") as ConfluenceRank) ? (q.get("rank") as ConfluenceRank) : "strongest";
-          return confluenceBoard(await hiddenSources(), { hours, rank, limit: Math.min(20, Math.max(1, Number(q.get("limit")) || 8)), faces: 5 });
+          const assets = (q.get("assets") ?? "").split(",").filter(isUuid).slice(0, 20);
+          return confluenceBoard(await hiddenSources(), { hours, rank, limit: Math.min(20, Math.max(1, Number(q.get("limit")) || 8)), faces: 5, assetIds: assets.length > 0 ? assets : undefined });
         }
         case "confluence-overview":
           return confluenceOverview(await hiddenSources(), CONFLUENCE_HOURS.includes(Number(q.get("hours"))) ? Number(q.get("hours")) : 168);

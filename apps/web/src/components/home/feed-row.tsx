@@ -35,11 +35,25 @@ function figureTone(n: number | null, _item: FeedItem): string {
   return n > 0 ? "text-up" : "text-down";
 }
 
-/** The figure column, the same width on every row so the numbers line up. */
-function Figure({ value, className, hidden = false }: { value: number | null; className: string; hidden?: boolean }) {
+/**
+ * The figure column, the same width on every row so the numbers line up. `wideOnly` leaves it out
+ * of narrow rows, where LineFigure shows the number on the name line instead and the headline
+ * gets the width back.
+ */
+function Figure({ value, className, hidden = false, wideOnly = false }: { value: number | null; className: string; hidden?: boolean; wideOnly?: boolean }) {
   return (
-    <span className={`w-[56px] shrink-0 text-right transition-opacity duration-500 ease-out-soft ${hidden ? "opacity-0" : "opacity-100"}`} aria-hidden={hidden}>
+    <span className={`w-[56px] shrink-0 text-right transition-opacity duration-500 ease-out-soft ${wideOnly ? "hidden @[440px]:block" : ""} ${hidden ? "opacity-0" : "opacity-100"}`} aria-hidden={hidden}>
       {value === null ? <span className="num text-[14px] text-faint">–</span> : <AnimatedNumber value={value} format={(n) => pct(n)} intro={false} flash className={`num block text-[14px] font-medium ${className}`} />}
+    </span>
+  );
+}
+
+/** The figure at the end of the name line, on rows too narrow for a column of their own. */
+function LineFigure({ value, className, hidden = false }: { value: number | null; className: string; hidden?: boolean }) {
+  if (value === null) return null;
+  return (
+    <span className={`ml-auto shrink-0 pl-2 transition-opacity duration-500 ease-out-soft @[440px]:hidden ${hidden ? "opacity-0" : "opacity-100"}`} aria-hidden={hidden}>
+      <AnimatedNumber value={value} format={(n) => pct(n)} intro={false} flash className={`num text-[13.5px] font-medium ${className}`} />
     </span>
   );
 }
@@ -107,7 +121,7 @@ export function Conviction({ level }: { level: number }) {
  * the stated levels, and where to go next. Loaded only when a row is opened. The post itself is
  * one click away on X and is not repeated here.
  */
-export function Opened({ item, now, nested = false, bare = false }: { item: FeedItem; now: number; nested?: boolean; bare?: boolean }) {
+export function Opened({ item, now, nested = false, bare = false, flush = false }: { item: FeedItem; now: number; nested?: boolean; bare?: boolean; /** The row has no picture, so the detail starts at the row's own left edge. */ flush?: boolean }) {
   const { data: detail } = useModule<SignalDetail | null>("signal", { id: item.id }, 300);
   const together = detail?.confluence ?? null;
   const [togetherOpen, setTogetherOpen] = useState(false);
@@ -170,7 +184,7 @@ export function Opened({ item, now, nested = false, bare = false }: { item: Feed
   if (detail?.stop) metrics.push(["Stop", price(detail.stop)]);
 
   return (
-    <div className="pb-4 pl-4 pr-10 @[520px]:pl-[70px]">
+    <div className={`pb-4 pl-4 pr-10 ${flush ? "" : "@[520px]:pl-[70px]"}`}>
       {item.headline ? <p className="mb-1.5 text-[15px] font-medium leading-[1.45] tracking-[-0.01em] text-fg">{item.headline}</p> : null}
       {/* In a basket the legs share one line of reasoning, which the group already shows. An X post is
           shown whole below, so its summary would only repeat it; it stays only if the post can't load. */}
@@ -368,8 +382,8 @@ export function FeedGroup({ items, now, index = 0, openId = null, fresh = false 
         <Avatar src={head.from.avatar} name={head.from.name} size={44} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-baseline gap-1.5">
-            <span className="truncate text-[14px] font-bold leading-5 text-fg">{head.from.name}</span>
-            <span className="min-w-0 shrink truncate text-[13.5px] leading-5 text-faint">
+            <span className="max-w-[62%] shrink-0 truncate text-[14px] font-bold leading-5 text-fg">{head.from.name}</span>
+            <span className="min-w-0 truncate text-[13.5px] leading-5 text-faint">
               {head.context} ·{" "}
               <OriginalLink url={head.sourceUrl} platform={head.platform}>
                 <CalledAgo item={head} now={now} />
@@ -380,6 +394,7 @@ export function FeedGroup({ items, now, index = 0, openId = null, fresh = false 
                 <PlatformLogo platform={head.platform} />
               </OriginalLink>
             ) : null}
+            <LineFigure value={figure} className={figure === null || Math.abs(figure) < 0.05 ? "text-muted" : tone(figure)} hidden={open} />
           </div>
           <div className="mt-1 flex h-5 min-w-0 items-center gap-2">
             <span className="flex shrink-0 items-center">
@@ -407,7 +422,7 @@ export function FeedGroup({ items, now, index = 0, openId = null, fresh = false 
           <span className={`hidden w-[80px] transition-opacity duration-500 ease-out-soft @[440px]:block ${open ? "opacity-0" : "opacity-100"}`}>
             {pair && pair.track.length > 1 ? <SinceCallChart data={pair.track} entry={1} direction="long" width={80} height={28} /> : null}
           </span>
-          <Figure value={figure} className={figure === null || Math.abs(figure) < 0.05 ? "text-muted" : tone(figure)} hidden={open} />
+          <Figure value={figure} className={figure === null || Math.abs(figure) < 0.05 ? "text-muted" : tone(figure)} hidden={open} wideOnly />
           <Chevron open={open} />
         </div>
       </button>
@@ -477,7 +492,36 @@ export function FeedGroup({ items, now, index = 0, openId = null, fresh = false 
  * One call or take; a Hyperliquid position is a call. Collapsed it is a single scannable line; a click opens the
  * whole thing in place.
  */
-export function FeedRow({ item, now, index = 0, forceOpen = false, nested = false, bare = false, fresh = false, fixed = false }: { item: FeedItem; now: number; index?: number; forceOpen?: boolean; nested?: boolean; bare?: boolean; fresh?: boolean; /** Always open with no way to fold it, as in a modal: no chevron, no hover, room for the modal's close button. */ fixed?: boolean }) {
+export function FeedRow({
+  item,
+  now,
+  index = 0,
+  forceOpen = false,
+  nested = false,
+  bare = false,
+  fresh = false,
+  fixed = false,
+  own,
+  hideAsset = false,
+}: {
+  item: FeedItem;
+  now: number;
+  index?: number;
+  forceOpen?: boolean;
+  nested?: boolean;
+  bare?: boolean;
+  fresh?: boolean;
+  /** Always open with no way to fold it, as in a modal: no chevron, no hover, room for the modal's close button. */
+  fixed?: boolean;
+  /**
+   * On a page that is about whoever made the call: their picture and name are already at the top
+   * of the page, so the row drops them and its first line says only where it was said (or who
+   * spoke, on a show's page) and when.
+   */
+  own?: { label: string | null };
+  /** On an asset's own page every row is about that asset, so the row does not name it again. */
+  hideAsset?: boolean;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(forceOpen);
   // The detail is only built the first time the row is opened.
@@ -511,13 +555,13 @@ export function FeedRow({ item, now, index = 0, forceOpen = false, nested = fals
     <article ref={ref} className={`${fresh ? "arrive" : "stagger"} scroll-mt-12 border-b border-line transition-colors duration-300 last:border-b-0 ${open ? (nested ? "bg-raised/60" : "bg-raised/45") : ""}`} style={{ "--i": index } as React.CSSProperties}>
       <button onClick={toggle} aria-expanded={open} className={`group/row flex w-full gap-2.5 text-left ${fixed ? "cursor-default items-start px-4 pb-3 pr-14 pt-5" : `tap press-row ${nested ? "items-center py-2.5 pl-4 pr-4 @[520px]:pl-[70px]" : "items-start px-4 py-3"} ${open ? "" : "hover:bg-hover/60"}`}`}>
         {/* Two 20px lines, name and ticker, 4px apart beside a 44px picture: X's proportions. */}
-        {nested ? null : <Avatar src={item.from.avatar} name={item.from.name} size={44} />}
+        {nested || own ? null : <Avatar src={item.from.avatar} name={item.from.name} size={44} />}
         <div className="min-w-0 flex-1">
           {nested ? null : (
             <div className="flex min-w-0 items-baseline gap-1.5">
-              <span className="truncate text-[14px] font-bold leading-5 text-fg">{item.from.name}</span>
-              <span className="min-w-0 shrink truncate text-[13.5px] leading-5 text-faint">
-                {item.context} ·{" "}
+              {own ? null : <span className="max-w-[62%] shrink-0 truncate text-[14px] font-bold leading-5 text-fg">{item.from.name}</span>}
+              <span className="min-w-0 truncate text-[13.5px] leading-5 text-faint">
+                {own ? (own.label ? `${own.label} · ` : "") : `${item.context} · `}
                 <OriginalLink url={item.sourceUrl} platform={item.platform}>
                   <CalledAgo item={item} now={now} />
                 </OriginalLink>
@@ -528,10 +572,11 @@ export function FeedRow({ item, now, index = 0, forceOpen = false, nested = fals
                   <PlatformLogo platform={item.platform} />
                 </OriginalLink>
               ) : null}
+              <LineFigure value={figure} className={figureTone(figure, item)} hidden={open} />
             </div>
           )}
           <div className={`flex h-5 min-w-0 items-center gap-2 ${nested ? "" : "mt-1"}`}>
-            {item.symbol ? (
+            {hideAsset ? null : item.symbol ? (
               // The ticker goes to the coin's page, like a cashtag on X; the rest of the row opens the call.
               <span
                 role={item.assetId ? "link" : undefined}
@@ -580,12 +625,12 @@ export function FeedRow({ item, now, index = 0, forceOpen = false, nested = fals
           <span className={`hidden w-[80px] transition-opacity duration-500 ease-out-soft @[440px]:block ${open ? "opacity-0" : "opacity-100"}`}>
             {item.kind === "call" && hasTrack ? <SinceCallChart data={item.track} entry={base!} direction={scored ? (item.direction as "long" | "short") : "neutral"} width={80} height={28} /> : null}
           </span>
-          <Figure value={figure} className={figureTone(figure, item)} hidden={open && !nested} />
+          <Figure value={figure} className={figureTone(figure, item)} hidden={open && !nested} wideOnly={!nested} />
           {fixed ? null : <Chevron open={open} />}
         </div>
       </button>
       <div className="expand" data-open={open}>
-        <div>{built ? <Opened item={item} now={now} nested={nested} bare={bare} /> : null}</div>
+        <div>{built ? <Opened item={item} now={now} nested={nested} bare={bare} flush={!!own} /> : null}</div>
       </div>
     </article>
   );

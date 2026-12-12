@@ -279,11 +279,11 @@ function BriefBody({ data }: { data: BriefGist }) {
 
 /** Today's brief, fitted to the module: the headline at the smallest, the whole front page when there is room. */
 function Brief() {
-  const { data, loading } = useModule<BriefGist | null>("brief", {}, 600);
+  const { data, loading, failed } = useModule<BriefGist | null>("brief", {}, 600);
   const day = data ? new Date(`${data.date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : null;
   return (
-    <Frame id="brief" title="Brief" href="/research" controls={day ? <span className="num text-[12.5px] text-faint">{day}</span> : null}>
-      {loading ? <Skeleton rows={3} height={36} /> : !data ? <Empty title="No brief yet">One is written each day from the last 24 hours of your feed.</Empty> : <BriefBody data={data} />}
+    <Frame failed={failed} id="brief" title="Brief" href="/research" controls={day ? <span className="num text-[12.5px] text-faint">{day}</span> : null}>
+      {loading ? <Skeleton rows={7} shape="text" /> : !data ? <Empty title="No brief yet">One is written each day from the last 24 hours of your feed.</Empty> : <BriefBody data={data} />}
     </Frame>
   );
 }
@@ -392,12 +392,12 @@ function HoldingRow({ t, i, open, onToggle }: { t: HoldingLine; i: number; open:
  * unfolds into today's note on it from the brief and links to the call and the coin.
  */
 function HoldingsModule() {
-  const { data, loading } = useModule<HoldingsBoard>("holdings", {}, 300);
+  const { data, loading, failed } = useModule<HoldingsBoard>("holdings", {}, 300);
   const grown = useGrown();
   const [open, setOpen] = useState<string | null>(null);
 
   const body = () => {
-    if (loading || !data) return <Skeleton rows={5} height={40} />;
+    if (loading || !data) return <Skeleton rows={5} height={44} shape="list" />;
     if (!data.canSave)
       return (
         <div className="grid h-full min-h-[140px] place-items-center px-6 text-center">
@@ -485,7 +485,7 @@ function HoldingsModule() {
   };
 
   return (
-    <Frame id="holdings" title="Holdings" href="/profile">
+    <Frame failed={failed} id="holdings" title="Holdings" href="/profile">
       {body()}
     </Frame>
   );

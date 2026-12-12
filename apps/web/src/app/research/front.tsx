@@ -135,7 +135,7 @@ export function DayNav({ days, current }: { days: string[]; current: string }) {
       </button>
       {arrow("fwd")}
       {open ? (
-        <div role="dialog" aria-label="Pick a day" className="pop panel absolute right-0 top-9 z-30 w-[264px] p-3 shadow-[0_20px_60px_-12px_rgb(0_0_0/0.7)]">
+        <div role="dialog" aria-label="Pick a day" className="pop panel floating absolute right-0 top-9 z-30 w-[264px] p-3 shadow-[0_20px_60px_-12px_rgb(0_0_0/0.7)]">
           <div className="mb-2 flex items-center justify-between">
             <button type="button" onClick={() => shift(-1)} disabled={`${month}-01` <= oldest.slice(0, 7) + "-01"} aria-label="Previous month" className="tap grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg disabled:opacity-25">
               <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 3.5L5.5 8l4.5 4.5" /></svg>

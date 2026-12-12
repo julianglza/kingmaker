@@ -42,7 +42,9 @@ function Row({ c, rank, max, i }: { c: Discussed; rank: number; max: number; i: 
           <span className="num text-[11px] text-faint">{rank}</span>
           <AssetIcon src={c.image} symbol={c.symbol} size={18} />
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[12.5px] font-medium">{c.symbol}</span>
+            <span className="truncate text-[12.5px] font-medium" title={c.symbol}>
+              {c.symbol}
+            </span>
             {c.held ? <span title="You hold this in a saved wallet" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" /> : null}
           </span>
           <span className="flex h-1.5 min-w-0 items-center">
@@ -110,10 +112,7 @@ export function DiscussedStrip({ coins }: { coins: Discussed[] }) {
   const columns = [coins.slice(0, half), coins.slice(half)].filter((col) => col.length > 0);
   return (
     <section className="mt-9" style={{ "--section": 2 } as CSSProperties}>
-      <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h2 className="text-[13px] font-medium text-muted">Most discussed</h2>
-        <p className="label">mentions · people who took a side</p>
-      </div>
+      <h2 className="mb-2 text-[13px] font-medium text-muted">Most discussed</h2>
       <div className="grid gap-x-10 @[760px]:grid-cols-2">
         {columns.map((col, k) => (
           <ol key={k}>

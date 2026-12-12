@@ -144,7 +144,7 @@ export function DataTable({ minWidth, loading, empty, head, children, tableKey }
   return (
     <section className="panel overflow-hidden">
       {loading ? (
-        <Skeleton rows={12} height={32} />
+        <Skeleton rows={14} height={44} shape="table" />
       ) : empty ? (
         <Empty title={empty} />
       ) : (

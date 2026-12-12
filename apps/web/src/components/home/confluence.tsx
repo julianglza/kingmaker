@@ -145,7 +145,7 @@ export function SidesList({
   /** Always one column: for narrow modules. */
   stacked?: boolean;
 }) {
-  if (loading || !sides) return <Skeleton rows={3} height={32} />;
+  if (loading || !sides) return <Skeleton rows={3} height={40} shape="people" />;
   const groups = (
     [
       ["long", "Long", sides.long],

@@ -47,8 +47,26 @@ export function Tabs<T extends string>({ options, value, onChange }: { options: 
     if (el) setBar({ left: el.offsetLeft, width: el.offsetWidth });
   }, [value, key]);
 
+  // Tabs that run past the edge fade out there instead of being cut mid-word, and the fade goes
+  // once the row has been scrolled to its end.
+  const row = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    el.addEventListener("scroll", check, { passive: true });
+    check();
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", check);
+    };
+  }, [key]);
+
   return (
-    <div className="scroll-x relative flex min-w-0 items-stretch gap-4" role="tablist">
+    <div ref={row} className="scroll-x relative flex min-w-0 items-stretch gap-4" role="tablist" style={more ? { maskImage: "linear-gradient(90deg, #000 calc(100% - 36px), transparent)" } : undefined}>
       {options.map((o) => {
         const active = o.value === value;
         return (

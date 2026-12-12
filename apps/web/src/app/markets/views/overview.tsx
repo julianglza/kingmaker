@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { fundingPct, usd } from "@/components/home/modules-market";
 import { useModule } from "@/components/home/use-module";
 import { Segmented } from "@/components/segmented";
-import { AssetIcon, Avatar, SinceCallChart, Skeleton, Sparkline } from "@/components/ui";
+import { AssetIcon, Avatar, Bone, SinceCallChart, Skeleton, Sparkline } from "@/components/ui";
 import { ago, pct, price, tone } from "@/lib/format";
 import { ConfluenceRow } from "@/components/home/modules-confluence";
 import { disagrees } from "@/lib/confluence-math";
@@ -129,9 +129,22 @@ function SourcesPanel({ read, loading }: { read: SourcesRead | undefined; loadin
   const total = (t?.longs ?? 0) + (t?.shorts ?? 0);
   const lean = total > 0 ? (t!.longs / total) * 100 : null;
   return (
-    <Panel title="What your sources think" note="People, each counted once per asset" aside={<Segmented options={CONFLUENCE_PERIODS} value={hours} onChange={setHours} size="sm" />}>
+    <Panel title="What your sources think" aside={<Segmented options={CONFLUENCE_PERIODS} value={hours} onChange={setHours} size="sm" />}>
       {confLoading && !conf ? (
-        <Skeleton rows={6} height={36} />
+        // The loaded panel's own shape: the headline figure, two columns of rows, the day's changes.
+        <div aria-hidden>
+          <div className="flex items-end gap-8 px-4 pb-4 pt-1">
+            <Bone className="h-10 w-28" />
+            <Bone className="mb-1 h-[6px] flex-1 !rounded-full" />
+          </div>
+          <div className="grid border-t border-line md:grid-cols-2 md:divide-x md:divide-line">
+            <Skeleton rows={6} height={44} shape="list" />
+            <Skeleton rows={5} height={52} shape="list" />
+          </div>
+          <div className="border-t border-line">
+            <Skeleton rows={4} height={64} shape="people" />
+          </div>
+        </div>
       ) : (
         <>
           <div className="flex flex-wrap items-end gap-x-8 gap-y-3 px-4 pb-4 pt-1">
@@ -211,7 +224,7 @@ function SourcesPanel({ read, loading }: { read: SourcesRead | undefined; loadin
           <div className="border-t border-line py-2">
             <p className="label px-4 pb-1 pt-1">Last 24 hours</p>
             {loading ? (
-              <Skeleton rows={3} height={36} />
+              <Skeleton rows={4} height={64} shape="people" />
             ) : (read?.changes ?? []).length === 0 ? (
               <p className="px-4 py-2 text-[12.5px] text-faint">No new calls today</p>
             ) : (
@@ -222,7 +235,7 @@ function SourcesPanel({ read, loading }: { read: SourcesRead | undefined; loadin
                     <div className="flex items-baseline gap-2">
                       <span className="text-[14px] font-semibold leading-5">{r.symbol}</span>
                       <span className="num text-[12.5px] text-muted">
-                        {r.sources} {r.sources === 1 ? "source" : "sources"} · <span className="text-up">{r.longs} long</span> · <span className="text-down">{r.shorts} short</span>
+                        {r.sources} {r.sources === 1 ? "person" : "people"} · <span className="text-up">{r.longs} long</span> · <span className="text-down">{r.shorts} short</span>
                       </span>
                       <span className="num ml-auto shrink-0 text-[12.5px] text-faint">{now ? ago(r.lastAt, now) : ""}</span>
                     </div>
@@ -250,10 +263,12 @@ function CallLine({ item, rank }: { item: FeedItem; rank: number }) {
   return (
     <Link href={`/?open=${item.id}`} className="row flex items-center gap-2.5 px-4 py-2.5">
       <span className={`num w-3 shrink-0 text-center text-[12.5px] ${rank === 1 ? "font-semibold text-fg" : "text-faint"}`}>{rank}</span>
-      <Avatar src={item.avatar} name={item.who} size={32} />
+      <Avatar src={item.from.avatar} name={item.from.name} size={28} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5 leading-5">
-          <span className="truncate text-[14px] font-bold">{item.who}</span>
+          <span className="truncate text-[14px] font-bold" title={item.from.name}>
+            {item.from.name}
+          </span>
           {item.symbol ? (
             <span className={`inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold ${short ? "text-down" : "text-up"}`}>
               <svg width="8" height="8" viewBox="0 0 10 10" aria-hidden className={short ? "rotate-180" : ""}>
@@ -264,10 +279,14 @@ function CallLine({ item, rank }: { item: FeedItem; rank: number }) {
             </span>
           ) : null}
         </span>
-        <span className="mt-0.5 block truncate text-[12.5px] text-muted">{item.headline ?? item.thesis}</span>
+        <span className="mt-0.5 block truncate text-[12.5px] text-muted">
+          {item.speaker ? <span className="text-fg/80">{item.context} · </span> : null}
+          {item.headline ?? item.thesis}
+        </span>
       </span>
+      {/* The line since the call shows only where there is room left after the name. */}
       {item.track.length > 1 && item.entry !== null ? (
-        <span className="hidden shrink-0 @[360px]:block">
+        <span className="hidden shrink-0 @[430px]:block">
           <SinceCallChart data={item.track} entry={item.entry} direction={short ? "short" : "long"} width={56} height={24} />
         </span>
       ) : null}
@@ -292,7 +311,7 @@ function CallsPanel() {
           <div key={title} className="@container min-w-0 py-2">
             <p className="label px-4 pb-1 pt-1">{title}</p>
             {loading ? (
-              <Skeleton rows={5} height={36} />
+              <Skeleton rows={5} height={52} shape="people" />
             ) : (rows ?? []).length === 0 ? (
               <p className="px-4 py-2 text-[12.5px] text-faint">No scored calls yet</p>
             ) : (
@@ -360,7 +379,7 @@ export function OverviewView({ onOpen }: { onOpen: (tab: "sectors" | "coins") =>
 
         <div className="flex min-w-0 flex-col gap-3">
           <Panel title="Sectors" aside={<Segmented options={SECTOR_PERIODS} value={period} onChange={setPeriod} size="sm" />}>
-            <div className="px-3 pb-2">{boardLoading ? <Skeleton rows={6} height={22} /> : <SectorBars data={board?.sectors ?? []} period={period} onOpen={() => onOpen("sectors")} />}</div>
+            <div className="px-3 pb-2">{boardLoading ? <Skeleton rows={12} height={27} shape="list" /> : <SectorBars data={board?.sectors ?? []} period={period} onOpen={() => onOpen("sectors")} />}</div>
             <button type="button" onClick={() => onOpen("sectors")} className="tap flex h-10 w-full items-center justify-center border-t border-line text-[12.5px] text-muted hover:bg-hover hover:text-fg">
               All sectors
             </button>
@@ -368,7 +387,7 @@ export function OverviewView({ onOpen }: { onOpen: (tab: "sectors" | "coins") =>
 
           <Panel title="Movers among your coins" aside={<Chip>24h</Chip>}>
             {coinsLoading ? (
-              <Skeleton rows={5} height={30} />
+              <Skeleton rows={5} height={40} shape="list" />
             ) : (
               <div className="grid grid-cols-2 divide-x divide-line border-t border-line">
                 {[gainers, losers].map((rows, k) => (
@@ -391,7 +410,7 @@ export function OverviewView({ onOpen }: { onOpen: (tab: "sectors" | "coins") =>
 
           <Panel title="Trending on CoinGecko">
             {trendingLoading ? (
-              <Skeleton rows={5} height={30} />
+              <Skeleton rows={5} height={40} shape="list" />
             ) : (
               <div className="border-t border-line py-1">
                 {(trending ?? []).slice(0, 7).map((t) => (

@@ -55,3 +55,12 @@ export function tone(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n) || n === 0) return "text-muted";
   return n > 0 ? "text-up" : "text-down";
 }
+
+/**
+ * A Hyperliquid market as shown: builder-deployed markets are named "venue:TICKER" ("xyz:ANT"),
+ * which reads as noise in a list. The ticker stands alone and the venue rides beside it, small.
+ */
+export function market(name: string): { ticker: string; venue: string | null } {
+  const at = name.indexOf(":");
+  return at > 0 && at < name.length - 1 ? { ticker: name.slice(at + 1), venue: name.slice(0, at) } : { ticker: name, venue: null };
+}

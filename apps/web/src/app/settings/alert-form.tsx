@@ -2,6 +2,7 @@
 
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { Segmented } from "@/components/segmented";
+import { Select } from "@/components/select";
 import { Switch } from "../sources/controls";
 import { createAlert, deleteAlert, toggleAlert } from "./actions";
 
@@ -39,6 +40,10 @@ export function AlertForm({ assets, sources }: { assets: { id: string; symbol: s
   const [direction, setDirection] = useState("above");
   const [busy, start] = useTransition();
   const form = useRef<HTMLFormElement>(null);
+  const [asset, setAsset] = useState("");
+  const [source, setSource] = useState("");
+  // The choice a kind cannot do without, when the form was sent without it.
+  const [missing, setMissing] = useState<"asset" | "source" | null>(null);
   const priced = kind === "price_cross" || kind === "pct_move";
   const wantsAsset = kind !== "source_post";
   const wantsSource = !priced;
@@ -50,10 +55,15 @@ export function AlertForm({ assets, sources }: { assets: { id: string; symbol: s
         ref={form}
         onSubmit={(e) => {
           e.preventDefault();
+          if (priced && !asset) return setMissing("asset");
+          if (kind === "source_post" && !source) return setMissing("source");
+          setMissing(null);
           const data = new FormData(e.currentTarget);
           start(async () => {
             await createAlert(data);
             form.current?.reset();
+            setAsset("");
+            setSource("");
           });
         }}
       />
@@ -64,16 +74,18 @@ export function AlertForm({ assets, sources }: { assets: { id: string; symbol: s
       <div key={kind} className="settle flex flex-wrap items-end gap-2.5">
         {wantsAsset ? (
           <Field label="Asset">
-            <select form={FORM} name="asset" required={priced} defaultValue="" className={`${field} w-[104px]`}>
-              <option value="" disabled={priced}>
-                {priced ? "Choose" : "Any"}
-              </option>
-              {assets.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.symbol}
-                </option>
-              ))}
-            </select>
+            <Select
+              form={FORM}
+              name="asset"
+              label="Asset"
+              value={asset}
+              onChange={(v) => {
+                setAsset(v);
+                setMissing(null);
+              }}
+              options={[{ value: "", label: priced ? "Choose" : "Any", disabled: priced }, ...assets.map((a) => ({ value: a.id, label: a.symbol }))]}
+              className={`w-[112px] ${missing === "asset" ? "[&>button]:!border-down" : ""}`}
+            />
           </Field>
         ) : null}
         {kind === "price_cross" ? (
@@ -101,16 +113,18 @@ export function AlertForm({ assets, sources }: { assets: { id: string; symbol: s
         ) : null}
         {wantsSource ? (
           <Field label="Source">
-            <select form={FORM} name="source" required={kind === "source_post"} defaultValue="" className={`${field} w-[168px]`}>
-              <option value="" disabled={kind === "source_post"}>
-                {kind === "source_post" ? "Choose" : "Any"}
-              </option>
-              {sources.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            <Select
+              form={FORM}
+              name="source"
+              label="Source"
+              value={source}
+              onChange={(v) => {
+                setSource(v);
+                setMissing(null);
+              }}
+              options={[{ value: "", label: kind === "source_post" ? "Choose" : "Any", disabled: kind === "source_post" }, ...sources.map((s) => ({ value: s.id, label: s.name }))]}
+              className={`w-[176px] ${missing === "source" ? "[&>button]:!border-down" : ""}`}
+            />
           </Field>
         ) : null}
         <button form={FORM} disabled={busy} className="tap h-8 rounded-lg bg-fg px-3.5 text-[12.5px] font-medium text-bg hover:opacity-90 disabled:opacity-50">

@@ -145,8 +145,11 @@ function Pulse({ data, coins, fear, cap, holdings }: { data: BriefData; coins: P
         <ul className="mt-2 flex flex-col gap-1.5 empty:hidden">
           {coins.map((c) => (
             <li key={c.id}>
-              <a href={`/coin/${c.id}`} className="row -mx-1.5 grid grid-cols-[42px_minmax(0,1fr)_auto_50px] items-center gap-2.5 rounded-md px-1.5 py-1 text-[12.5px]">
-                <span className="font-medium">{c.symbol}</span>
+              <a href={`/coin/${c.id}`} className="row -mx-1.5 grid grid-cols-[52px_minmax(0,1fr)_auto_50px] items-center gap-2.5 rounded-md px-1.5 py-1 text-[12.5px]">
+                {/* One slot for every ticker: a long one is cut, never laid over the line beside it. */}
+                <span className="truncate font-medium" title={c.symbol}>
+                  {c.symbol}
+                </span>
                 {c.spark.length > 1 ? <FluidLine data={c.spark} className="h-4" /> : <span />}
                 <span className="num text-right text-fg/85">{c.price === null ? "" : price(c.price)}</span>
                 <span className={`num text-right ${tone(c.change24h)}`}>{pct(c.change24h)}</span>

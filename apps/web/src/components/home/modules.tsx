@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ago, compactUsd, pct, price, tone } from "@/lib/format";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ago, compactUsd, market, pct, price, tone } from "@/lib/format";
 import { findPair } from "@/lib/pairs";
 import type { FeedItem, Position, WatchRow } from "@/lib/types";
 import { AnimatedNumber } from "../animated-number";
 import { AssetChart } from "../asset-chart";
 import { Segmented, Tabs } from "../segmented";
+import { Select } from "../select";
 import { AssetIcon, Avatar, Empty, Pill, SinceCallChart, Skeleton, Sparkline } from "../ui";
 import { FeedGroup, FeedRow, openCall, rowFigure } from "./feed-row";
-import { Frame, useConfig, useNow, type ModuleDef } from "./frame";
+import { Frame, HomeCtx, useConfig, useNow, type ModuleDef } from "./frame";
 import { ConfluenceModule } from "./modules-confluence";
 import { useModule, useSeeded } from "./use-module";
 
@@ -107,7 +108,7 @@ function Feed() {
   const [saved, setCfg] = useConfig("feed", { filter: "all", sort: "recent" });
   // The tab once called Live trades is the Hyperliquid source now.
   const cfg = saved.filter === "trade" ? { ...saved, filter: "hyperliquid" } : saved;
-  const { data: main, loading } = useModule<FeedItem[]>("feed", {}, 20);
+  const { data: main, loading, failed } = useModule<FeedItem[]>("feed", {}, 20);
   // Positions already open when tracking began are kept out of "For you" but listed under Hyperliquid.
   const { data: trades } = useModule<FeedItem[]>("feed", { filter: "trades" }, 20);
   const data = useMemo(() => {
@@ -182,6 +183,10 @@ function Feed() {
     return () => body.removeEventListener("scroll", onScroll);
   }, [loading]);
   const waiting = groups.filter((g) => g.some((r) => fresh.has(r.id))).length;
+  // On a phone the feed is part of the page, so it starts short and grows when asked.
+  const { stacked } = useContext(HomeCtx);
+  const [more, setMore] = useState(0);
+  const shownGroups = stacked ? groups.slice(0, 12 + more) : groups;
   // Changing the list starts at its top. The row opened from elsewhere is let go, or it would
   // reopen and scroll itself into view every time the list is rebuilt.
   function view(next: Record<string, string>) {
@@ -190,7 +195,7 @@ function Feed() {
     top.current?.closest(".module-body")?.scrollTo({ top: 0 });
   }
   return (
-    <Frame id="feed" title="Feed">
+    <Frame failed={failed} id="feed" title="Feed">
       <div ref={top} />
       <div className="no-drag sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-surface pl-4 pr-2.5">
         <Tabs options={tabs} value={cfg.filter} onChange={(filter) => view({ filter })} />
@@ -206,7 +211,7 @@ function Feed() {
         </button>
       </div>
       {loading ? (
-        <Skeleton rows={9} height={52} />
+        <Skeleton rows={7} height={96} shape="people" />
       ) : rows.length === 0 ? (
         <Empty title="Nothing here yet">New calls appear as your sources post.</Empty>
       ) : (
@@ -228,7 +233,7 @@ function Feed() {
               </button>
             </div>
           ) : null}
-          {groups.map((group, i) => {
+          {shownGroups.map((group, i) => {
             const head = group[0]!;
             const label = cfg.sort === "recent" ? dayLabel(head.calledAt, now) : null;
             const prev = i > 0 && cfg.sort === "recent" ? dayLabel(groups[i - 1]![0]!.calledAt, now) : null;
@@ -240,6 +245,11 @@ function Feed() {
               </div>
             );
           })}
+          {shownGroups.length < groups.length ? (
+            <button type="button" onClick={() => setMore((m) => m + 20)} className="tap flex h-11 w-full items-center justify-center border-t border-line text-[12.5px] text-muted hover:bg-hover hover:text-fg">
+              Show more <span className="num ml-1.5 text-faint">{groups.length - shownGroups.length}</span>
+            </button>
+          ) : null}
         </div>
       )}
     </Frame>
@@ -302,14 +312,14 @@ function LeaderHero({ item, now }: { item: FeedItem; now: number }) {
 /** The best or the worst calls of a period, ranked by how they have done since they were made. */
 function Leaderboard() {
   const [cfg, setCfg] = useConfig("top", { side: "best", n: "3", days: "7", leverage: "on" });
-  const { data, loading } = useModule<FeedItem[]>("leaders", { side: cfg.side, n: cfg.n, days: cfg.days, leverage: cfg.leverage }, 300);
+  const { data, loading, failed } = useModule<FeedItem[]>("leaders", { side: cfg.side, n: cfg.n, days: cfg.days, leverage: cfg.leverage }, 300);
   const lev = cfg.leverage !== "off";
   const now = useNow();
   const rows = data ?? [];
   const period = LEADER_PERIODS.find((p) => p.value === cfg.days) ?? LEADER_PERIODS[1]!;
   const nextPeriod = LEADER_PERIODS[(LEADER_PERIODS.indexOf(period) + 1) % LEADER_PERIODS.length]!;
   return (
-    <Frame
+    <Frame failed={failed}
       id="top"
       title="Leaderboard"
       controls={
@@ -332,12 +342,12 @@ function Leaderboard() {
         </>
       }
     >
-      <div className="no-drag sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2">
+      <div className="no-drag sticky top-0 z-10 flex h-[45px] items-center justify-between gap-2 border-b border-line bg-surface px-4">
         <Segmented size="sm" options={LEADER_SIDES} value={cfg.side} onChange={(side) => setCfg({ side })} />
         <Segmented size="sm" options={LEADER_COUNTS} value={cfg.n} onChange={(n) => setCfg({ n })} />
       </div>
       {loading ? (
-        <Skeleton rows={Math.min(4, Number(cfg.n))} height={cfg.n === "1" ? 150 : 52} />
+        <Skeleton rows={cfg.n === "1" ? 2 : Math.min(5, Number(cfg.n))} height={cfg.n === "1" ? 72 : 66} shape="people" />
       ) : rows.length === 0 ? (
         <Empty title="No scored calls in this period">Try a longer period.</Empty>
       ) : cfg.n === "1" ? (
@@ -345,10 +355,11 @@ function Leaderboard() {
           <LeaderHero item={rows[0]!} now={now} />
         </div>
       ) : (
-        <ol key={`${cfg.side}${cfg.n}${cfg.days}${cfg.leverage}`} className="settle">
+        // Up to five rows share the module's height, so a short list never leaves a dead band under it.
+        <ol key={`${cfg.side}${cfg.n}${cfg.days}${cfg.leverage}`} className={`settle ${rows.length <= 5 ? "flex h-[calc(100%-45px)] flex-col" : ""}`}>
           {rows.map((item, i) => (
-            <li key={item.id} className="stagger border-b border-line last:border-b-0" style={{ "--i": i } as React.CSSProperties}>
-              <button onClick={() => openCall(item.id, item.whoId)} className="row flex w-full items-center gap-2.5 px-4 py-3 text-left">
+            <li key={item.id} className="stagger min-h-[54px] flex-1 border-b border-line last:border-b-0" style={{ "--i": i, maxHeight: 92 } as React.CSSProperties}>
+              <button onClick={() => openCall(item.id, item.whoId)} className="row flex h-full w-full items-center gap-2.5 px-4 py-2 text-left">
                 <span className={`num w-4 shrink-0 text-center text-[12.5px] ${i === 0 ? "font-semibold text-fg" : "text-faint"}`}>{i + 1}</span>
                 <Avatar src={item.from.avatar} name={item.from.name} size={32} />
                 <span className="min-w-0 flex-1">
@@ -371,7 +382,7 @@ function Leaderboard() {
                   </span>
                 </span>
                 {item.track.length > 1 && item.entry !== null ? (
-                  <span className="hidden shrink-0 @[330px]:block">
+                  <span className="hidden shrink-0 @[380px]:block">
                     <SinceCallChart data={item.track} entry={item.entry} direction={item.direction as "long" | "short"} width={52} height={22} />
                   </span>
                 ) : null}
@@ -398,7 +409,7 @@ interface CoinHit {
 function Watchlist() {
   const [cfg, setCfg] = useConfig("watchlist", { ids: "" });
   const custom = cfg.ids ? cfg.ids.split(",") : [];
-  const { data, loading } = useModule<WatchRow[]>("watchlist", cfg.ids ? { ids: cfg.ids } : {}, 15);
+  const { data, loading, failed } = useModule<WatchRow[]>("watchlist", cfg.ids ? { ids: cfg.ids } : {}, 15);
   const [editing, setEditing] = useState(false);
   const [term, setTerm] = useState("");
   const [query, setQuery] = useState("");
@@ -436,7 +447,7 @@ function Watchlist() {
   }
 
   return (
-    <Frame
+    <Frame failed={failed}
       id="watchlist"
       title="Watchlist"
       controls={
@@ -474,7 +485,7 @@ function Watchlist() {
         </div>
       </div>
       {loading ? (
-        <Skeleton rows={8} height={36} />
+        <Skeleton rows={8} height={44} shape="list" />
       ) : rows.length === 0 ? (
         <Empty title="Empty watchlist">Choose Edit to add coins.</Empty>
       ) : (
@@ -483,10 +494,15 @@ function Watchlist() {
             <li key={a.id} className="stagger group relative" style={{ "--i": i } as React.CSSProperties}>
               <Link href={`/asset/${a.id}`} className="row flex h-11 items-center gap-2.5 border-b border-line px-4">
                 <AssetIcon src={a.image} symbol={a.symbol} size={18} />
-                <span className="w-16 truncate text-[14px] font-semibold">{a.symbol}</span>
+                <span className="w-16 truncate text-[14px] font-semibold" title={a.symbol}>
+                  {a.symbol}
+                </span>
+                {/* Fixed columns: the sparklines line up under each other whatever the price's width. */}
                 <span className={`hidden flex-1 justify-center transition-opacity duration-300 @[300px]:flex ${editing ? "opacity-0" : ""}`}>{a.spark.length > 1 ? <Sparkline data={a.spark} width={64} height={20} /> : null}</span>
                 <span className={`ml-auto flex items-center transition-transform duration-300 ease-out-soft ${editing ? "-translate-x-[68px]" : ""}`}>
-                  <LivePrice value={a.price} />
+                  <span className="flex w-[78px] justify-end">
+                    <LivePrice value={a.price} />
+                  </span>
                   <span className={`num w-[60px] text-right text-[14px] font-medium ${tone(a.change24h)}`}>{pct(a.change24h)}</span>
                 </span>
               </Link>
@@ -512,7 +528,7 @@ function Watchlist() {
 // ── Most discussed ───────────────────────────────────────────────────────────
 
 function Discussed() {
-  const { data, loading } = useModule<WatchRow[]>("watchlist", {}, 15);
+  const { data, loading, failed } = useModule<WatchRow[]>("watchlist", {}, 15);
   const grown = useGrown();
   const [hover, setHover] = useState<string | null>(null);
   const rows = (data ?? []).filter((a) => a.longs + a.shorts > 0).sort((a, b) => b.longs + b.shorts - (a.longs + a.shorts)).slice(0, 10);
@@ -521,9 +537,9 @@ function Discussed() {
   const shorts = rows.reduce((n, a) => n + a.shorts, 0);
   const lean = longs + shorts > 0 ? Math.round((longs / (longs + shorts)) * 100) : 50;
   return (
-    <Frame id="discussed" title="Most discussed" href="/markets">
+    <Frame failed={failed} id="discussed" title="Most discussed" href="/markets">
       {loading ? (
-        <Skeleton rows={6} height={26} />
+        <Skeleton rows={7} height={28} shape="list" />
       ) : rows.length === 0 ? (
         <Empty title="No calls yet" />
       ) : (
@@ -631,13 +647,13 @@ function FearGreedLine() {
 }
 
 function Market() {
-  const { data, loading } = useModule<GlobalData>("global", {}, 300);
+  const { data, loading, failed } = useModule<GlobalData>("global", {}, 300);
   const grown = useGrown();
   const other = data?.btcDominance != null && data.ethDominance != null ? Math.max(0, 100 - data.btcDominance - data.ethDominance) : null;
   return (
-    <Frame id="global" title="Market" controls={<span className="num text-[12.5px] text-faint">30d</span>}>
+    <Frame failed={failed} id="global" title="Market" controls={<span className="num text-[12.5px] text-faint">30d</span>}>
       {loading || !data ? (
-        <Skeleton rows={2} height={48} />
+        <Skeleton rows={1} height={120} shape="chart" />
       ) : (
         <div className="flex h-full flex-col px-4 pb-3">
           <div className="flex items-end justify-between gap-3">
@@ -705,7 +721,7 @@ function fgColor(value: number): string {
 
 function EtfFlows() {
   const [cfg, setCfg] = useConfig("etf", { asset: "BTC" });
-  const { data, loading } = useModule<{ asset: string; days: { date: string; flow: number }[]; week: number }>("etf", { asset: cfg.asset }, 3600);
+  const { data, loading, failed } = useModule<{ asset: string; days: { date: string; flow: number }[]; week: number }>("etf", { asset: cfg.asset }, 3600);
   const [hover, setHover] = useState<number | null>(null);
   const grown = useGrown();
   const days = data?.days ?? [];
@@ -715,9 +731,9 @@ function EtfFlows() {
   const max = Math.max(1, ...days.map((d) => Math.abs(d.flow)));
   const shown = hover !== null ? days[hover] : undefined;
   return (
-    <Frame id="etf" title="ETF flows" controls={<Segmented size="sm" options={["BTC", "ETH", "SOL"].map((v) => ({ value: v, label: v }))} value={cfg.asset} onChange={(asset) => setCfg({ asset })} />}>
+    <Frame failed={failed} id="etf" title="ETF flows" controls={<Segmented size="sm" options={["BTC", "ETH", "SOL"].map((v) => ({ value: v, label: v }))} value={cfg.asset} onChange={(asset) => setCfg({ asset })} />}>
       {loading ? (
-        <Skeleton rows={1} height={90} />
+        <Skeleton rows={1} height={90} shape="chart" />
       ) : days.length === 0 ? (
         <Empty title="No flow data" />
       ) : (
@@ -746,16 +762,16 @@ function EtfFlows() {
 // ── Trader positions ─────────────────────────────────────────────────────────
 
 function Positions() {
-  const { data, loading } = useModule<Position[]>("positions", {}, 15);
+  const { data, loading, failed } = useModule<Position[]>("positions", {}, 15);
   const grown = useGrown();
   const rows = data ?? [];
   const long = rows.filter((p) => p.direction === "long").reduce((n, p) => n + (p.sizeUsd ?? 0), 0);
   const short = rows.filter((p) => p.direction === "short").reduce((n, p) => n + (p.sizeUsd ?? 0), 0);
   const max = Math.max(1, ...rows.map((p) => p.sizeUsd ?? 0));
   return (
-    <Frame id="positions" title="Trader positions">
+    <Frame failed={failed} id="positions" title="Trader positions">
       {loading ? (
-        <Skeleton rows={6} height={36} />
+        <Skeleton rows={5} height={66} shape="people" />
       ) : rows.length === 0 ? (
         <Empty title="No open positions" />
       ) : (
@@ -779,14 +795,20 @@ function Positions() {
               <li key={p.id} className="stagger" style={{ "--i": i } as React.CSSProperties}>
                 <button onClick={() => openCall(p.id, p.sourceId)} className="row relative flex w-full items-center gap-2.5 border-b border-line px-4 py-3 text-left">
                   {/* The tint behind each row is the position's size relative to the largest. */}
-                  <span className={`absolute inset-y-0 left-0 ${p.direction === "long" ? "bg-up-soft" : "bg-down-soft"} ${GROW}`} style={{ width: grown ? `${((p.sizeUsd ?? 0) / max) * 100}%` : 0, opacity: 0.55 }} />
-                  <Avatar src={p.avatar} name={p.trader} size={28} />
+                  {/* It starts after the picture, so its edge never cuts across a face. */}
+                  <span
+                    className={`absolute inset-y-0 left-[54px] rounded-l-md ${p.direction === "long" ? "bg-up-soft" : "bg-down-soft"} ${GROW}`}
+                    style={{ width: grown ? `calc((100% - 54px) * ${(p.sizeUsd ?? 0) / max})` : 0, opacity: 0.55 }}
+                  />
+                  <span className="relative shrink-0">
+                    <Avatar src={p.avatar} name={p.trader} size={28} />
+                  </span>
                   <span className="relative min-w-0 flex-1">
                     <span className="block truncate text-[14px] font-bold leading-5">{p.trader}</span>
                     <span className="num mt-0.5 block text-[12.5px] leading-5 text-faint">{price(p.entry)}</span>
                   </span>
                   <span className={`relative text-[14px] font-semibold ${p.direction === "long" ? "text-up" : "text-down"}`}>
-                    {p.market}
+                    <span title={p.market}>{market(p.market).ticker}</span>
                     <span className="num ml-1 hidden text-[12.5px] font-medium opacity-80 @[300px]:inline">{p.leverage ? `${p.leverage}x` : ""}</span>
                   </span>
                   <span className="relative w-[64px] text-right">
@@ -807,12 +829,12 @@ function Positions() {
 
 function News() {
   const [cfg, setCfg] = useConfig("news", { tab: "news" });
-  const { data, loading } = useModule<{ title: string; url?: string; source?: string; description?: string; postedAt: string; image?: string | null }[]>(cfg.tab === "insights" ? "insights" : "news", {}, 180);
+  const { data, loading, failed } = useModule<{ title: string; url?: string; source?: string; description?: string; postedAt: string; image?: string | null }[]>(cfg.tab === "insights" ? "insights" : "news", {}, 180);
   const now = useNow();
   return (
-    <Frame id="news" title="News" controls={<Segmented size="sm" options={[{ value: "news", label: "Headlines" }, { value: "insights", label: "Why it moved" }]} value={cfg.tab} onChange={(tab) => setCfg({ tab })} />}>
+    <Frame failed={failed} id="news" title="News" controls={<Segmented size="sm" options={[{ value: "news", label: "Headlines" }, { value: "insights", label: "Why it moved" }]} value={cfg.tab} onChange={(tab) => setCfg({ tab })} />}>
       {loading ? (
-        <Skeleton rows={6} height={40} />
+        <Skeleton rows={6} shape="text" />
       ) : (
         <ul key={cfg.tab}>
           {(data ?? []).map((n, i) => {
@@ -871,8 +893,10 @@ function CoinList({ coins }: { coins: Coin[] }) {
           <span className={`absolute inset-y-0 right-0 ${(c.change24h ?? 0) >= 0 ? "bg-up-soft" : "bg-down-soft"} ${GROW}`} style={{ width: grown ? `${(Math.abs(c.change24h ?? 0) / max) * 45}%` : 0 }} />
           <span className="num w-4 text-[12.5px] text-faint">{i + 1}</span>
           <AssetIcon src={c.image ?? c.thumb} symbol={c.symbol} size={18} />
-          <span className="text-[14px] font-semibold">{c.symbol}</span>
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-faint">{c.name}</span>
+          <span className="shrink-0 text-[14px] font-semibold">{c.symbol}</span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-faint" title={c.name}>
+            <span className="hidden @[340px]:inline">{c.name}</span>
+          </span>
           <span className="num relative hidden text-[13.5px] text-fg/90 @[300px]:inline">{price(c.price)}</span>
           <span className={`num relative w-16 text-right text-[14px] font-medium ${tone(c.change24h)}`}>{pct(c.change24h)}</span>
         </li>
@@ -882,20 +906,20 @@ function CoinList({ coins }: { coins: Coin[] }) {
 }
 
 function Trending() {
-  const { data, loading } = useModule<Coin[]>("trending", {}, 600);
-  return <Frame id="trending" title="Trending">{loading ? <Skeleton rows={6} height={28} /> : <CoinList coins={(data ?? []).slice(0, 12)} />}</Frame>;
+  const { data, loading, failed } = useModule<Coin[]>("trending", {}, 600);
+  return <Frame failed={failed} id="trending" title="Trending">{loading ? <Skeleton rows={7} height={40} shape="list" /> : <CoinList coins={(data ?? []).slice(0, 12)} />}</Frame>;
 }
 
 function Movers() {
   const [cfg, setCfg] = useConfig("movers", { side: "gainers" });
-  const { data, loading } = useModule<{ gainers: Coin[]; losers: Coin[] }>("movers", {}, 300);
+  const { data, loading, failed } = useModule<{ gainers: Coin[]; losers: Coin[] }>("movers", {}, 300);
   const coins = ((cfg.side === "losers" ? data?.losers : data?.gainers) ?? []).slice(0, 12);
   const max = Math.max(1, ...coins.map((c) => Math.abs(c.change24h ?? 0)));
   const hue = cfg.side === "losers" ? "var(--down)" : "var(--up)";
   return (
-    <Frame id="movers" title="Movers" controls={<Segmented size="sm" options={[{ value: "gainers", label: "Gainers" }, { value: "losers", label: "Losers" }]} value={cfg.side} onChange={(side) => setCfg({ side })} />}>
+    <Frame failed={failed} id="movers" title="Movers" controls={<Segmented size="sm" options={[{ value: "gainers", label: "Gainers" }, { value: "losers", label: "Losers" }]} value={cfg.side} onChange={(side) => setCfg({ side })} />}>
       {loading ? (
-        <Skeleton rows={4} height={44} />
+        <Skeleton rows={6} height={52} shape="tiles" />
       ) : (
         // Tiles, tinted by how far each coin moved relative to the biggest mover.
         <div key={cfg.side} className="grid h-full auto-rows-fr grid-cols-2 gap-1.5 px-4 py-3 @[360px]:grid-cols-3 @[560px]:grid-cols-4">
@@ -915,20 +939,22 @@ function Movers() {
 }
 
 function Sectors() {
-  const { data, loading } = useModule<{ id: string; name: string; marketCap: number | null; change24h: number | null }[]>("sectors", {}, 1800);
+  const { data, loading, failed } = useModule<{ id: string; name: string; marketCap: number | null; change24h: number | null }[]>("sectors", {}, 1800);
   const rows = [...(data ?? [])].sort((a, b) => (b.change24h ?? 0) - (a.change24h ?? 0));
   const picked = [...rows.slice(0, 7), ...rows.slice(-7)];
   const max = Math.max(1, ...picked.map((r) => Math.abs(r.change24h ?? 0)));
   const grown = useGrown();
   return (
-    <Frame id="sectors" title="Sectors · 24h">
+    <Frame failed={failed} id="sectors" title="Sectors · 24h">
       {loading ? (
-        <Skeleton rows={6} height={24} />
+        <Skeleton rows={8} height={24} shape="list" />
       ) : (
         <ul className="flex h-full flex-col justify-between py-1.5">
           {picked.map((s, i) => (
             <li key={s.id} className="stagger flex h-8 items-center gap-2.5 px-4" style={{ "--i": i } as React.CSSProperties}>
-              <span className="w-[42%] truncate text-[13.5px]">{s.name}</span>
+              <span className="w-[52%] truncate text-[13.5px]" title={s.name}>
+                {s.name}
+              </span>
               <span className="flex h-1.5 flex-1 items-center">
                 <span className="flex h-full w-1/2 justify-end">{(s.change24h ?? 0) < 0 ? <span className={`h-full rounded-l-full bg-down ${GROW}`} style={{ width: grown ? `${(Math.abs(s.change24h!) / max) * 100}%` : 0 }} /> : null}</span>
                 <span className="flex h-full w-1/2">{(s.change24h ?? 0) > 0 ? <span className={`h-full rounded-r-full bg-up ${GROW}`} style={{ width: grown ? `${(s.change24h! / max) * 100}%` : 0 }} /> : null}</span>
@@ -950,23 +976,23 @@ interface LiquidationData {
 }
 
 function Liquidations() {
-  const { data, loading } = useModule<LiquidationData | null>("liquidations", {}, 900);
+  const { data, loading, failed } = useModule<LiquidationData | null>("liquidations", {}, 900);
   const grown = useGrown();
   const [hover, setHover] = useState<string | null>(null);
   const rows = data?.markets ?? [];
   const max = Math.max(1, ...rows.map((r) => r.longs + r.shorts));
   const shown = rows.find((r) => r.coin === hover);
   return (
-    <Frame id="liquidations" title="Liquidations · 24h">
+    <Frame failed={failed} id="liquidations" title="Liquidations · 24h">
       {loading ? (
-        <Skeleton rows={5} height={28} />
+        <Skeleton rows={8} height={22} shape="list" />
       ) : !data || rows.length === 0 ? (
         <Empty title="No liquidation data" />
       ) : (
         <div className="flex h-full flex-col px-4 pb-3 pt-1">
           <div className="flex items-baseline justify-between">
             <AnimatedNumber value={shown ? shown.longs + shown.shorts : data.total} format={compactUsd} className="num text-[22px] leading-none" />
-            <p className="num text-[12.5px] text-faint">{shown ? `${shown.coin} · largest ${compactUsd(shown.largest)}` : "Hyperliquid"}</p>
+            <p className="num text-[12.5px] text-faint">{shown ? `${market(shown.coin).ticker} · largest ${compactUsd(shown.largest)}` : "Hyperliquid"}</p>
           </div>
           <div className="mt-2 flex h-1.5 gap-px overflow-hidden rounded-full">
             <span className={`bg-down ${GROW}`} style={{ flexGrow: grown ? (shown ?? data).longs : 0.001 }} />
@@ -984,7 +1010,10 @@ function Liquidations() {
           <ul className="mt-3 flex min-h-0 flex-1 flex-col justify-between gap-1 overflow-hidden" onMouseLeave={() => setHover(null)}>
             {rows.map((r, i) => (
               <li key={r.coin} className="stagger flex h-5 items-center gap-2" style={{ "--i": i, opacity: hover && hover !== r.coin ? 0.4 : 1, transition: "opacity 0.16s var(--ease)" } as React.CSSProperties} onMouseEnter={() => setHover(r.coin)}>
-                <span className="w-16 truncate text-[13.5px] font-semibold">{r.coin}</span>
+                <span className="flex w-[76px] min-w-0 items-baseline gap-1" title={r.coin}>
+                  <span className="truncate text-[13.5px] font-semibold">{market(r.coin).ticker}</span>
+                  {market(r.coin).venue ? <span className="shrink-0 text-[10px] text-faint">{market(r.coin).venue}</span> : null}
+                </span>
                 <span className="flex h-2 flex-1 overflow-hidden rounded-full">
                   <span className={`flex h-full gap-px ${GROW}`} style={{ width: grown ? `${Math.max(2, ((r.longs + r.shorts) / max) * 100)}%` : 0 }}>
                     <span className="h-full bg-down" style={{ flexGrow: r.longs || 0.001 }} />
@@ -1002,14 +1031,14 @@ function Liquidations() {
 }
 
 function Scorecard() {
-  const { data, loading } = useModule<{ open: number; resolved: number; hitRate: number | null; leaders: { id: string; name: string; avatar: string | null; resolved: number; hitRate: number; avgReturn: number | null }[] }>("scorecard", {}, 300);
+  const { data, loading, failed } = useModule<{ open: number; resolved: number; hitRate: number | null; leaders: { id: string; name: string; avatar: string | null; resolved: number; hitRate: number; avgReturn: number | null }[] }>("scorecard", {}, 300);
   const grown = useGrown();
   const rate = data?.hitRate ?? 0;
   const circumference = 2 * Math.PI * 26;
   return (
-    <Frame id="scorecard" title="Scorecard" href="/sources">
+    <Frame failed={failed} id="scorecard" title="Scorecard" href="/sources">
       {loading || !data ? (
-        <Skeleton rows={3} height={40} />
+        <Skeleton rows={4} height={44} shape="people" />
       ) : (
         <>
           <div className="flex items-center gap-4 border-b border-line px-4 pb-3 pt-1">
@@ -1038,10 +1067,14 @@ function Scorecard() {
               <li key={s.id} className="stagger" style={{ "--i": i } as React.CSSProperties}>
                 <Link href={`/source/${s.id}`} className="row flex h-11 items-center gap-2.5 border-b border-line px-4">
                   <Avatar src={s.avatar} name={s.name} size={28} />
-                  <span className="min-w-0 flex-1 truncate text-[14px] font-bold">{s.name}</span>
-                  <span className="num hidden text-[12.5px] text-faint @[300px]:inline">{s.resolved} calls</span>
-                  <span className="num w-12 text-right text-[13.5px] text-fg/90">{s.hitRate}%</span>
-                  <span className={`num w-16 text-right text-[14px] font-medium ${tone(s.avgReturn)}`}>{pct(s.avgReturn)}</span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-bold" title={s.name}>
+                    {s.name}
+                  </span>
+                  <span className="num hidden shrink-0 text-[12.5px] text-faint @[380px]:inline">{s.resolved} calls</span>
+                  <span className="num w-10 shrink-0 text-right text-[13.5px] text-fg/90" title={`${s.resolved} resolved calls`}>
+                    {s.hitRate}%
+                  </span>
+                  <span className={`num w-14 shrink-0 text-right text-[14px] font-medium ${tone(s.avgReturn)}`}>{pct(s.avgReturn)}</span>
                 </Link>
               </li>
             ))}
@@ -1054,18 +1087,14 @@ function Scorecard() {
 
 function Chart() {
   const [cfg, setCfg] = useConfig("chart", { asset: "BTC" });
-  const { data } = useModule<WatchRow[]>("watchlist", {}, 15);
+  const { data, failed } = useModule<WatchRow[]>("watchlist", {}, 15);
   const symbols = [...new Set(["BTC", "ETH", "SOL", "HYPE", ...(data ?? []).map((a) => a.symbol)])].slice(0, 30);
   return (
-    <Frame
+    <Frame failed={failed}
       id="chart"
       title="Chart"
       controls={
-        <select value={cfg.asset} onChange={(e) => setCfg({ asset: e.target.value })} aria-label="Asset" className="tap h-6 rounded-md border border-line bg-raised px-1.5 text-[12.5px] outline-none hover:border-line-strong">
-          {symbols.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
+        <Select size="sm" align="right" label="Asset" value={cfg.asset} onChange={(asset) => setCfg({ asset })} options={symbols.map((s) => ({ value: s, label: s }))} className="w-[76px]" />
       }
     >
       <AssetChart key={cfg.asset} asset={cfg.asset} fill />
@@ -1075,12 +1104,12 @@ function Chart() {
 
 /** Not offered on the home page while alerts are hidden (they are only shown in the app, never sent). */
 export function AlertsModule() {
-  const { data, loading } = useModule<{ id: string; kind: string; payload: { title?: string; detail?: string; signalId?: string }; triggered_at: string }[]>("alerts", {}, 60);
+  const { data, loading, failed } = useModule<{ id: string; kind: string; payload: { title?: string; detail?: string; signalId?: string }; triggered_at: string }[]>("alerts", {}, 60);
   const now = useNow();
   return (
-    <Frame id="alerts" title="Alerts" href="/settings">
+    <Frame failed={failed} id="alerts" title="Alerts" href="/settings">
       {loading ? (
-        <Skeleton rows={4} height={40} />
+        <Skeleton rows={1} height={200} shape="chart" />
       ) : (data ?? []).length === 0 ? (
         <Empty title="Nothing has fired">Set alert rules in Settings.</Empty>
       ) : (
@@ -1105,7 +1134,7 @@ export function AlertsModule() {
 /** Every module that can be placed on the home screen. Sizes are in grid units (12 columns). */
 export const MODULES: Record<string, ModuleDef> = {
   feed: { title: "Feed", about: "Calls and takes from your sources, Hyperliquid positions included", component: Feed, w: 6, h: 24, minW: 3, minH: 8 },
-  top: { title: "Leaderboard", about: "The best or worst calls of a period: top 1, 3, 5 or 10", component: Leaderboard, w: 3, h: 9, minW: 3, minH: 9 },
+  top: { title: "Leaderboard", about: "The best or worst calls of a period: top 1, 3, 5 or 10", component: Leaderboard, w: 3, h: 8, minW: 3, minH: 7 },
   watchlist: { title: "Watchlist", about: "Live prices for the coins you choose", component: Watchlist, w: 3, h: 12, minW: 2, minH: 5 },
   chart: { title: "Chart", about: "Candles for any asset with your sources' calls marked", component: Chart, w: 6, h: 11, minW: 3, minH: 7 },
   positions: { title: "Trader positions", about: "Open positions of the wallets you track, with net exposure", component: Positions, w: 3, h: 11, minW: 3, minH: 6 },

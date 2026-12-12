@@ -5,7 +5,7 @@ import { Fragment, useMemo, useState } from "react";
 import { BarList, ChartCard, IndexedLines, Leaderboard, LegendTable, OTHER, SERIES, compactNum } from "@/components/charts";
 import { useModule } from "@/components/home/use-module";
 import { Segmented } from "@/components/segmented";
-import { AssetIcon, Empty, Skeleton, Sparkline } from "@/components/ui";
+import { AssetIcon, Empty, PageSkeleton, Sparkline } from "@/components/ui";
 import { pct, price, tone } from "@/lib/format";
 import type { SectorBoard, SectorRow } from "@/lib/sector-types";
 import { coinHref } from "@/lib/screener-types";
@@ -158,7 +158,7 @@ export function SectorsView() {
     return list.slice(0, 8).map(({ c, sector }) => ({ key: c.cgId, label: c.symbol, sub: sector, image: c.image, href: coinHref(c), value: Math.abs(c.change7d!), valueText: price(c.price), change: c.change7d }));
   }, [sectors, side]);
 
-  if (loading) return <Skeleton rows={4} height={140} />;
+  if (loading) return <PageSkeleton chart={300} pair rows={10} />;
   if (!data || sectors.length === 0) return <Empty title={failed ? "Could not load sectors" : "No sector data"} />;
 
   return (

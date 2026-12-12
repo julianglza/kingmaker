@@ -58,7 +58,7 @@ async function SettingsLink() {
 
 export default function ProfilePage() {
   return (
-    <div className="mx-auto max-w-[720px] pt-2">
+    <div className="mx-auto max-w-[1100px]">
       <header className="mb-4 flex items-center justify-between">
         <h1 className="text-[20px] font-semibold tracking-[-0.02em]">Profile</h1>
         <Suspense fallback={null}>

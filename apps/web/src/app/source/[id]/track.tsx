@@ -18,6 +18,23 @@ function Cell({ label, value, color }: { label: string; value: React.ReactNode; 
 export function Track({ source }: { source: SourceRow }) {
   const on = useGrown();
   const resolved = source.resolved ?? 0;
+  // Nothing settled yet: there is no record to draw, so say what there is and when a record starts,
+  // instead of a ring at 0% over a row of dashes.
+  if (resolved === 0) {
+    const takes = source.signals - source.calls;
+    return (
+      <section className="panel mb-4 overflow-hidden">
+        <div className="grid grid-cols-3 gap-px bg-line">
+          <Cell label="Calls" value={source.calls} />
+          <Cell label="Takes" value={takes} />
+          <Cell label="Open" value={source.open} />
+        </div>
+        <p className="border-t border-line px-3.5 py-2.5 text-[12.5px] text-muted">
+          {source.calls > 0 ? "No call has settled yet." : "No calls yet, only views."}
+        </p>
+      </section>
+    );
+  }
   return (
     <section className="panel mb-4 overflow-hidden @container">
       <div className="flex flex-col @[640px]:flex-row">

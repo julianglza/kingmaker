@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { compactUsd } from "@/lib/format";
 import type { AssetConfluence, AssetSides } from "@/lib/types";
 import { AnimatedNumber } from "../animated-number";
-import { AssetIcon, Empty, Skeleton } from "../ui";
+import { AssetIcon, Bone, Empty } from "../ui";
 import { Faces, SidesList } from "./confluence";
 import { Frame, useConfig, useNow } from "./frame";
 import { useModule } from "./use-module";
@@ -50,19 +50,45 @@ function useFlip<T extends HTMLElement>(order: string, layout: string) {
   return ref;
 }
 
-/** People on one side: the count, with how many of them are new today under it when looking at a week. */
+const MARK = 13;
+
+/**
+ * People on one side: the count, with how many of them are new today raised on its right, the way
+ * a change is written after a number. It is part of the count, so it sits against the digits and
+ * away from the faces, where a "+2" would read as two more faces. The mark has its own slot on
+ * both sides, and the short side is set in by the same width, so the two counts stay on one line
+ * and at the same distance from the asset whether or not anyone joined.
+ */
 function Count({ n, joined, side, lead }: { n: number; joined: number; side: "long" | "short"; lead: boolean }) {
   const color = side === "long" ? "text-up" : "text-down";
+  const long = side === "long";
   return (
-    <span className={`flex w-[26px] shrink-0 flex-col leading-none ${side === "long" ? "items-end" : "items-start"}`}>
-      <AnimatedNumber value={n} format={(v) => (v < 0.5 ? "" : String(Math.round(v)))} intro={false} className={`num text-[13px] ${color} ${lead ? "font-semibold" : "opacity-80"}`} />
-      {joined > 0 ? (
-        <span className={`num mt-[3px] text-[9.5px] ${color} opacity-70`} title={`${joined} joined in the last 24 hours`}>
-          +{joined}
-        </span>
-      ) : null}
+    <span className="flex shrink-0 items-center leading-none" style={{ width: 20 + MARK, marginLeft: long ? 0 : MARK }}>
+      <AnimatedNumber value={n} format={(v) => (v < 0.5 ? "" : String(Math.round(v)))} intro={false} className={`num text-[13px] ${long ? "w-[20px] text-right" : ""} ${color} ${lead ? "font-semibold" : "opacity-80"}`} />
+      <span className={`num ml-px -translate-y-[5px] whitespace-nowrap text-[9px] font-medium leading-none ${color}`} title={joined > 0 ? `${joined} joined in the last 24 hours` : undefined}>
+        {joined > 0 ? `+${joined}` : ""}
+      </span>
     </span>
   );
+}
+
+// A row with room to breathe: the module shows as many of these as fit whole.
+const ROW = 56;
+
+/** How many whole rows fit in the module's body, kept current as it is resized. */
+function useWholeRows<T extends HTMLElement>(): [React.RefObject<T | null>, number | null] {
+  const ref = useRef<T>(null);
+  const [fit, setFit] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setFit(Math.max(1, Math.floor(el.clientHeight / ROW)));
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  return [ref, fit];
 }
 
 /** One asset: longs gathered left, shorts right. Opens to show who. Shared with the Markets front page. */
@@ -81,7 +107,7 @@ export function ConfluenceRow({ a, i, open, onToggle, hours, now }: { a: AssetCo
         aria-expanded={open}
         aria-controls={`confluence-row-${a.assetId}`}
         title={`${a.symbol}: ${a.longs} long, ${a.shorts} short`}
-        className={`tap press-row flex h-11 w-full items-center gap-2 px-3 text-left ${open ? "bg-raised/45" : "hover:bg-hover/60"}`}
+        className={`tap press-row flex h-11 w-full items-center gap-1.5 px-3 text-left ${open ? "bg-raised/45" : "hover:bg-hover/60"}`}
         style={{ "--face-wait": `${120 + i * 26}ms` } as CSSProperties}
       >
         {/* Longs gather left of the asset and shorts right, so the lean is the shape of the row. */}
@@ -147,6 +173,30 @@ function Detail({ a, hours, open, now }: { a: AssetConfluence; hours: string; op
   );
 }
 
+/** The module while it loads: faces either side of an asset, as the rows will be. */
+function SidesSkeleton({ rows }: { rows: number }) {
+  return (
+    <div className="flex h-full flex-col" aria-hidden>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex min-h-0 flex-1 items-center gap-2 border-b border-line px-3 last:border-b-0" style={{ maxHeight: 56 }}>
+          <span className="flex flex-1 items-center justify-end gap-1.5">
+            <Bone className="h-5 !rounded-full" style={{ width: 28 + ((i * 17) % 30) }} />
+            <Bone className="h-2.5 w-4" />
+          </span>
+          <span className="flex w-[74px] items-center justify-center gap-1.5">
+            <Bone className="h-[18px] w-[18px] !rounded-full" />
+            <Bone className="h-2.5 w-8" />
+          </span>
+          <span className="flex flex-1 items-center gap-1.5">
+            <Bone className="h-2.5 w-4" />
+            <Bone className="h-5 !rounded-full" style={{ width: 24 + ((i * 23) % 30) }} />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
  * Where your sources stand, asset by asset: people, each counted once, longs to the left and
  * shorts to the right. Open a row to see who.
@@ -155,14 +205,18 @@ export function ConfluenceModule() {
   const [cfg, setCfg] = useConfig("confluence", { hours: "168", rank: "strongest" });
   const period = PERIODS.find((p) => p.value === cfg.hours) ?? PERIODS[1]!;
   const rank = RANKS.find((r) => r.value === cfg.rank) ?? RANKS[0]!;
-  const { data, loading } = useModule<AssetConfluence[]>("confluence", { hours: period.value, rank: rank.value, limit: "10" }, 60);
+  const { data, loading, failed } = useModule<AssetConfluence[]>("confluence", { hours: period.value, rank: rank.value, limit: "10" }, 60);
   const now = useNow();
   const [openId, setOpenId] = useState<string | null>(null);
-  const rows = data ?? [];
+  // Only whole rows are shown, sharing the module's height between them: a row cut in half at the
+  // bottom edge reads as a glitch. With a row open the list scrolls instead.
+  const [body, fit] = useWholeRows<HTMLDivElement>();
+  const all = data ?? [];
+  const rows = openId || fit === null ? all : all.slice(0, fit);
   const list = useFlip<HTMLUListElement>(rows.map((a) => a.assetId).join(), `${openId}`);
   const next = <T extends { value: string }>(all: T[], current: T) => all[(all.indexOf(current) + 1) % all.length]!;
   return (
-    <Frame
+    <Frame failed={failed}
       id="confluence"
       title="Confluence"
       href="/markets"
@@ -186,18 +240,20 @@ export function ConfluenceModule() {
         </>
       }
     >
+      <div ref={body} className="h-full">
       {loading ? (
-        <Skeleton rows={5} height={30} />
+        <SidesSkeleton rows={fit ?? 5} />
       ) : rows.length === 0 ? (
         <Empty title={rank.value === "forming" ? "Nobody took a new side today" : "No one has taken a side yet"}>{rank.value === "strongest" ? `Nothing in ${period.words}.` : "Try Strongest."}</Empty>
       ) : (
         // Keyed on what is being ranked, so a new ranking settles in; within one, rows slide.
-        <ul ref={list} key={`${period.value}${rank.value}`} className="settle">
+        <ul ref={list} key={`${period.value}${rank.value}`} className={`settle ${openId ? "" : "flex h-full flex-col [&>li]:min-h-0 [&>li]:flex-1 [&>li>button]:h-full"}`}>
           {rows.map((a, i) => (
             <ConfluenceRow key={a.assetId} a={a} i={i} hours={period.value} now={now} open={openId === a.assetId} onToggle={() => setOpenId((id) => (id === a.assetId ? null : a.assetId))} />
           ))}
         </ul>
       )}
+      </div>
     </Frame>
   );
 }

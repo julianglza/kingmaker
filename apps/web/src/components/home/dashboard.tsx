@@ -18,6 +18,8 @@ const MODULES: Record<string, ModuleDef> = { ...CORE_MODULES, ...PERSONAL_MODULE
 const COLS = 12;
 /** The default screen is this many rows tall, and the rows are sized so that fills the window exactly. */
 const ROWS = 24;
+/** The height of a module added below the first screen: one size for all, so they tile. */
+const TILE_ROWS = 10;
 const GAP = 10;
 const STORE = "kingmaker.home.v3";
 
@@ -29,8 +31,9 @@ export const DEFAULT_LAYOUT: LayoutItem[] = [
   { i: "brief", x: 0, y: 0, w: 3, h: 14 },
   { i: "watchlist", x: 0, y: 14, w: 3, h: 10 },
   { i: "feed", x: 3, y: 0, w: 6, h: 24 },
-  { i: "top", x: 9, y: 0, w: 3, h: 9 },
-  { i: "confluence", x: 9, y: 9, w: 3, h: 7 },
+  // The leaderboard fits its top three, or the single best call in full; Confluence shows four assets.
+  { i: "top", x: 9, y: 0, w: 3, h: 8 },
+  { i: "confluence", x: 9, y: 8, w: 3, h: 8 },
   { i: "positions", x: 9, y: 16, w: 3, h: 8 },
 ];
 
@@ -42,13 +45,33 @@ const OLD_DEFAULTS = [
 const isOldDefault = (layout: LayoutItem[] | undefined) => !!layout && OLD_DEFAULTS.some((old) => layout.length === old.length && old.every((k) => layout.some((l) => l.i === k)));
 
 /**
- * The default before Confluence took Most discussed's place. Only a layout still exactly as it
- * shipped moves to the new default; one its owner rearranged keeps Most discussed where they put it.
+ * Defaults that shipped before this one, slot for slot: Most discussed where Confluence now is, and
+ * Confluence in the shorter slot under a taller leaderboard. Only a layout still exactly as it
+ * shipped moves to the current default; one its owner rearranged is left as they made it.
  */
+const SHIPPED_DEFAULTS: LayoutItem[][] = (
+  [
+    ["discussed", 9],
+    ["confluence", 9],
+    ["confluence", 7],
+  ] as const
+).map(([third, top]) => [
+  { i: "brief", x: 0, y: 0, w: 3, h: 14 },
+  { i: "watchlist", x: 0, y: 14, w: 3, h: 10 },
+  { i: "feed", x: 3, y: 0, w: 6, h: 24 },
+  { i: "top", x: 9, y: 0, w: 3, h: top },
+  { i: third, x: 9, y: top, w: 3, h: 16 - top },
+  { i: "positions", x: 9, y: 16, w: 3, h: 8 },
+]);
 const isUntouchedDefault = (layout: LayoutItem[] | undefined) =>
-  !!layout &&
-  layout.length === DEFAULT_LAYOUT.length &&
-  DEFAULT_LAYOUT.every((d) => layout.some((l) => l.i === (d.i === "confluence" ? "discussed" : d.i) && l.x === d.x && l.y === d.y && l.w === d.w && l.h === d.h));
+  !!layout && SHIPPED_DEFAULTS.some((old) => layout.length === old.length && old.every((d) => layout.some((l) => l.i === d.i && l.x === d.x && l.y === d.y && l.w === d.w && l.h === d.h)));
+
+/** Where each module sits in the "Add module" menu. */
+const GROUPS: { title: string; keys: string[] }[] = [
+  { title: "Your sources", keys: ["feed", "brief", "top", "confluence", "discussed", "positions", "scorecard", "chart"] },
+  { title: "Yours", keys: ["watchlist", "holdings", "alerts"] },
+  { title: "Market", keys: ["global", "movers", "trending", "sectors", "news", "etf", "liquidations", "derivatives", "coin", "screener", "stables", "rwa", "treasuries"] },
+];
 
 /** Modules stay exactly where they are put: nothing is pushed or pulled up automatically. */
 const FREE = getCompactor(null, true);
@@ -167,6 +190,9 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
   const [config, setConfigState] = useState<Record<string, Record<string, string>>>(initial?.config ?? {});
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
+  // The layout as it was before Reset, while it can still be taken back.
+  const [undo, setUndo] = useState<{ layout: LayoutItem[]; config: Record<string, Record<string, string>> } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The catalog entry being dragged onto the grid, if any.
   const [dragKey, setDragKey] = useState<string | null>(null);
   const latest = useRef({ layout, config });
@@ -289,8 +315,12 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
       }
     }
     if (!placed) {
-      const slot = freeSlot(layout, def.w, def.h, 400)!;
-      placed = { i: key, ...slot, w: def.w, h: def.h };
+      // Below the first screen modules tile: quarter or half width and one height, so a row of them
+      // closes with no gaps however many are added and in whatever order.
+      const w = def.w >= 6 ? 6 : 3;
+      const h = Math.max(def.minH, TILE_ROWS);
+      const slot = freeSlot(layout, w, h, 400)!;
+      placed = { i: key, ...slot, w, h };
     }
     commit([...layout, placed]);
     setAdding(false);
@@ -306,9 +336,23 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
   }
 
   function reset() {
+    // Kept for a few seconds, so a reset pressed by mistake can be taken back.
+    const before = { ...latest.current };
     latest.current = { layout: DEFAULT_LAYOUT, config: {} };
     setLayout(DEFAULT_LAYOUT);
     setConfigState({});
+    setUndo(before);
+    clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(() => setUndo(null), 8000);
+  }
+
+  function undoReset() {
+    if (!undo) return;
+    latest.current = undo;
+    setLayout(undo.layout);
+    setConfigState(undo.config);
+    setUndo(null);
+    clearTimeout(undoTimer.current);
   }
 
   useEffect(() => {
@@ -319,9 +363,9 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
 
-  const ctx = useMemo(() => ({ editing, remove, config, setConfig }), [editing, remove, config, setConfig]);
-  const available = Object.entries(MODULES).filter(([key]) => !layout.some((l) => l.i === key));
   const stacked = mounted && width < 980;
+  const ctx = useMemo(() => ({ stacked, editing, remove, config, setConfig }), [stacked, editing, remove, config, setConfig]);
+  const available = Object.entries(MODULES).filter(([key]) => !layout.some((l) => l.i === key));
   const gridLayout = layout.map((l) => ({ ...l, minW: MODULES[l.i]!.minW, minH: MODULES[l.i]!.minH }));
   const button = "tap h-8 rounded-lg px-3 text-[12.5px]";
 
@@ -343,9 +387,18 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
         <div className="relative ml-auto hidden items-center gap-1.5 md:flex">
           {editing ? (
             <>
-              <button onClick={reset} className={`${button} text-muted hover:text-fg`}>
-                Reset
-              </button>
+              {undo ? (
+                <span className="step-in flex items-center gap-1 text-[12.5px] text-muted">
+                  Layout reset
+                  <button onClick={undoReset} className={`${button} font-medium text-fg hover:bg-raised`}>
+                    Undo
+                  </button>
+                </span>
+              ) : (
+                <button onClick={reset} title="Back to the default layout" className={`${button} text-muted hover:text-fg`}>
+                  Reset
+                </button>
+              )}
               <button onClick={() => setAdding((a) => !a)} className={`${button} border border-line hover:border-line-strong`} aria-expanded={adding}>
                 Add module
               </button>
@@ -353,13 +406,20 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
                 Done
               </button>
               {adding ? (
-                <div className={`rise panel absolute right-0 top-10 z-50 w-[340px] overflow-hidden shadow-2xl shadow-black/50 transition-opacity duration-200 ${dragKey ? "pointer-events-none opacity-25" : ""}`}>
+                <div className={`rise panel floating absolute right-0 top-10 z-50 w-[380px] overflow-hidden shadow-2xl shadow-black/50 transition-opacity duration-200 ${dragKey ? "pointer-events-none opacity-25" : ""}`}>
                   {available.length > 0 ? <p className="label border-b border-line px-4 py-2">Click to add, or drag onto the grid</p> : null}
                   {available.length === 0 ? (
                     <p className="px-4 py-6 text-center text-[12.5px] text-muted">Every module is already on your home screen.</p>
                   ) : (
-                    <ul className="scroll-thin max-h-[420px]">
-                      {available.map(([key, def]) => (
+                    <ul className="scroll-thin max-h-[min(560px,calc(100vh-120px))] overflow-y-auto">
+                      {GROUPS.map((g) => ({ ...g, items: available.filter(([key]) => g.keys.includes(key)) }))
+                        .concat([{ title: "More", keys: [], items: available.filter(([key]) => !GROUPS.some((g) => g.keys.includes(key))) }])
+                        .filter((g) => g.items.length > 0)
+                        .flatMap((g) => [
+                          <li key={`g-${g.title}`} className="label sticky top-0 z-[1] border-b border-line bg-surface px-4 py-1.5">
+                            {g.title}
+                          </li>,
+                          ...g.items.map(([key, def]) => (
                         <li key={key}>
                           <button
                             onClick={() => add(key)}
@@ -375,12 +435,13 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
                           >
                             <span className="min-w-0 flex-1">
                               <span className="block text-[13px] font-medium">{def.title}</span>
-                              <span className="block truncate text-[11.5px] text-muted">{def.about}</span>
+                              <span className="mt-0.5 line-clamp-2 block text-[11.5px] leading-[1.4] text-muted">{def.about}</span>
                             </span>
                             <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-raised text-[15px] leading-none text-muted">+</span>
                           </button>
                         </li>
-                      ))}
+                          )),
+                        ])}
                     </ul>
                   )}
                 </div>
@@ -414,7 +475,9 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
               .map((l) => {
                 const Module = MODULES[l.i]!.component;
                 return (
-                  <div key={l.i} id={`module-${l.i}`} style={{ height: l.i === "feed" ? "72vh" : Math.min(520, Math.max(200, l.h * 44)) }}>
+                  // The feed runs at its own length and the page scrolls: a box that scrolls inside a
+                  // page that scrolls traps the thumb. The feed itself shows more on request.
+                  <div key={l.i} id={`module-${l.i}`} style={l.i === "feed" ? undefined : { height: Math.min(520, Math.max(200, l.h * 44)) }}>
                     <Module />
                   </div>
                 );

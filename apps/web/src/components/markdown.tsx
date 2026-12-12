@@ -18,10 +18,12 @@ function inline(text: string, key: string): ReactNode[] {
         <a
           key={k}
           href={kind === "call" ? `/?open=${id}` : `/coin/${id}`}
-          className={`tap mx-0.5 inline-flex items-center gap-1 rounded-md px-1.5 py-px text-[0.92em] font-medium transition-[background-color,opacity] duration-200 hover:opacity-80 ${kind === "call" ? "bg-accent-soft text-accent" : "bg-raised text-fg"}`}
+          // Inline, so a chip sits on the text's own baseline with the sentence's own spacing, and a
+          // long call label wraps like the words around it instead of jumping to a new line whole.
+          className={`tap rounded-[5px] px-1 py-px text-[0.92em] font-medium [box-decoration-break:clone] transition-[background-color,opacity] duration-200 hover:opacity-80 ${kind === "call" ? "bg-accent-soft text-accent" : "whitespace-nowrap bg-raised text-fg"}`}
         >
           {label}
-          {ARROW}
+          <span className="ml-[3px] inline-block align-[-1px]">{ARROW}</span>
         </a>
       );
     }

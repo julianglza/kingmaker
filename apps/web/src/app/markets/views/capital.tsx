@@ -5,7 +5,7 @@ import { ChartCard, Donut, Leaderboard, LegendTable, OTHER, SERIES, StackedArea,
 import { bps, pegTone } from "@/components/home/modules-market";
 import { useModule } from "@/components/home/use-module";
 import { Segmented } from "@/components/segmented";
-import { AssetIcon, Empty, Skeleton, Sparkline } from "@/components/ui";
+import { AssetIcon, Empty, PageSkeleton, Skeleton, Sparkline } from "@/components/ui";
 import { pct, price, tone } from "@/lib/format";
 import type { Rwa } from "@/lib/market";
 import type { History, HistorySeries, PegRow, TreasuryView } from "@/lib/sector-types";
@@ -98,7 +98,7 @@ function Stablecoins() {
   const { data, loading, failed } = useModule<{ history: History; pegs: PegRow[]; volume: number; change24h: number | null }>("stable-capital", {}, 600);
   const pegs = useMemo(() => (data?.pegs ?? []).filter((p) => p.pegBps !== null), [data]);
   const { rows, sort, onSort } = useSorted<PegRow, PegKey>(pegs, PEG_COLUMNS, { key: "marketCap", desc: true });
-  if (loading) return <Skeleton rows={3} height={160} />;
+  if (loading) return <PageSkeleton chart={260} rows={8} />;
   if (!data) return <Empty title={failed ? "Could not load stablecoins" : "No data"} />;
   const h = data.history;
   const off = pegs.filter((p) => Math.abs(p.pegBps!) > 50);
@@ -171,7 +171,7 @@ function RwaBoard({ title, type, board }: { title: string; type: "stock" | "etf"
   }, [data, board]);
   return (
     <ChartCard title={title} figure={data ? compactNum(data.totalMarketCap) : undefined}>
-      <div key={board} className="settle pb-2 pt-2">{loading ? <Skeleton rows={6} height={30} /> : <Leaderboard rows={rows} valueHead="Market cap" changeHead="24h" />}</div>
+      <div key={board} className="settle pb-2 pt-2">{loading ? <Skeleton rows={6} height={40} shape="list" /> : <Leaderboard rows={rows} valueHead="Market cap" changeHead="24h" />}</div>
     </ChartCard>
   );
 }
@@ -188,7 +188,7 @@ function Tokenized() {
           { title: "Tokenized commodities", m: commodities },
         ].map(({ title, m }) => (
           <ChartCard key={title} title={title} figure={m.data ? compactNum(m.data.history.total) : undefined} change={m.data?.history.totalChange30d} changeLabel=" 30d">
-            {m.loading ? <Skeleton rows={3} height={80} /> : m.data ? <HistoryChart h={m.data.history} format={(n) => compactNum(n)} height={240} legendWidth={220} /> : <Empty title="Could not load" />}
+            {m.loading ? <Skeleton rows={1} height={220} shape="chart" /> : m.data ? <HistoryChart h={m.data.history} format={(n) => compactNum(n)} height={240} legendWidth={220} /> : <Empty title="Could not load" />}
           </ChartCard>
         ))}
       </div>
@@ -249,7 +249,7 @@ function Treasuries() {
         />
       </div>
       {loading ? (
-        <Skeleton rows={3} height={160} />
+        <PageSkeleton chart={260} rows={8} />
       ) : !data ? (
         <Empty title={failed ? "Could not load treasuries" : "No data"} />
       ) : (

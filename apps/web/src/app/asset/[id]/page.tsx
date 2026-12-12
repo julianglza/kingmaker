@@ -1,8 +1,12 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { AssetChart } from "@/components/asset-chart";
 import { FeedList } from "@/components/feed-list";
-import { AssetIcon, Avatar, Pill, Skeleton } from "@/components/ui";
+import { assetSides, confluenceBoard } from "@/lib/confluence";
+import { hiddenSources } from "@/lib/visibility";
+import { AssetConfluencePanel, AssetFeed, Rail } from "./parts";
+import { AssetIcon, Avatar, PageSkeleton, Pill } from "@/components/ui";
 import { history, markets } from "@/lib/cg";
 import { compactUsd, pct, price, tone } from "@/lib/format";
 import { coinProfile, derivatives, type CoinProfile, type DerivativeRow } from "@/lib/market";
@@ -11,8 +15,13 @@ import { asset } from "@/lib/queries";
 import { coinReturns } from "@/lib/screener";
 import type { CoinRow } from "@/lib/screener-types";
 import type { FeedItem } from "@/lib/types";
-import { LeanBar } from "../../markets/views/kit";
 import { SourceLine } from "@/components/attribution";
+
+/** The tab is named after the coin: "BTC · Bitcoin". */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const a = await asset((await params).id);
+  return { title: a ? (a.name && a.name !== a.symbol ? `${a.symbol} · ${a.name}` : a.symbol) : "Not found" };
+}
 
 /** Dollars, compact, with trillions (the shared formatter stops at billions). */
 function usd(n: number | null | undefined): string {
@@ -107,14 +116,14 @@ function Returns({ coin, btc, isBtc }: { coin: CoinRow; btc: CoinRow | null; isB
   );
 }
 
-function Rail({ p, coin, btc, perp, range, cgId }: { p: CoinProfile | null; coin: CoinRow | null; btc: CoinRow | null; perp: DerivativeRow | undefined; range: { low: number; high: number } | null; cgId: string }) {
+function Figures({ p, coin, btc, perp, range, cgId }: { p: CoinProfile | null; coin: CoinRow | null; btc: CoinRow | null; perp: DerivativeRow | undefined; range: { low: number; high: number } | null; cgId: string }) {
   const cap = p?.max ?? p?.total ?? null;
   const supply = p?.circulating != null && cap ? p.circulating / cap : null;
   const mc = p?.marketCap ?? coin?.marketCap ?? null;
   const fdv = p?.fdv ?? coin?.fdv ?? null;
   const volume = p?.volume ?? coin?.volume ?? null;
   return (
-    <aside className="panel divide-y divide-line self-start overflow-hidden lg:sticky lg:top-3">
+    <Rail>
       {range ? <YearRange low={range.low} high={range.high} now={p?.price ?? coin?.price ?? null} change={coin?.change1y ?? p?.change1y ?? null} /> : null}
       <Section title="Market">
         <Line label="Market cap">{usd(mc)}</Line>
@@ -180,14 +189,12 @@ function Rail({ p, coin, btc, perp, range, cgId }: { p: CoinProfile | null; coin
           CoinGecko ↗
         </a>
       </div>
-    </aside>
+    </Rail>
   );
 }
 
 /** The sources' read on this coin in four figures, above their calls. */
 function Consensus({ items }: { items: FeedItem[] }) {
-  const longs = items.filter((i) => i.direction === "long").length;
-  const shorts = items.filter((i) => i.direction === "short").length;
   const open = items.filter((i) => i.kind === "call" && i.outcome === "open" && i.returnPct !== null);
   const avg = open.length > 0 ? open.reduce((a, i) => a + i.returnPct!, 0) / open.length : null;
   const settled = items.filter((i) => i.outcome === "hit" || i.outcome === "miss");
@@ -197,37 +204,31 @@ function Consensus({ items }: { items: FeedItem[] }) {
   const top = [...counts.values()].sort((a, b) => b.n - a.n)[0];
   const cell = "min-w-0 px-4 py-3";
   return (
-    <div className="grid grid-cols-2 divide-line border-b border-line md:grid-cols-4 md:divide-x">
-      <div className={cell}>
-        <p className="label">Lean</p>
-        <div className="mt-2">
-          <LeanBar longs={longs} shorts={shorts} width={72} />
-        </div>
-      </div>
+    <div className="grid grid-cols-2 divide-x divide-line border-b border-line sm:grid-cols-3">
       <div className={cell}>
         <p className="label">Open calls</p>
-        <p className="num mt-1 text-[22px] leading-none tracking-[-0.02em]">
+        <p className="num mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 whitespace-nowrap text-[22px] leading-none tracking-[-0.02em]">
           {open.length}
-          {avg !== null ? <span className={`ml-2 text-[12.5px] tracking-normal ${tone(avg)}`}>{pct(avg)} avg</span> : null}
+          {avg !== null ? <span className={`text-[12.5px] tracking-normal ${tone(avg)}`}>{pct(avg)} avg</span> : null}
         </p>
       </div>
       <div className={cell}>
         <p className="label">Hit rate</p>
-        <p className="num mt-1 text-[22px] leading-none tracking-[-0.02em]">
+        <p className="num mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 whitespace-nowrap text-[22px] leading-none tracking-[-0.02em]">
           {settled.length > 0 ? `${Math.round((hits / settled.length) * 100)}%` : "–"}
-          {settled.length > 0 ? <span className="ml-2 text-[12.5px] tracking-normal text-faint">of {settled.length}</span> : null}
+          {settled.length > 0 ? <span className="text-[12.5px] tracking-normal text-faint">of {settled.length}</span> : null}
         </p>
       </div>
-      <div className={cell}>
-        <p className="label">Most active</p>
+      <div className={`${cell} col-span-2 flex items-center justify-between gap-3 border-t border-line max-sm:!border-l-0 sm:col-span-1 sm:block sm:border-t-0`}>
+        <p className="label shrink-0">Most active</p>
         {top ? (
-          <p className="mt-1 flex min-w-0 items-center gap-2 text-[14px]">
+          <p className="flex min-w-0 items-center gap-2 text-[14px] sm:mt-1">
             <Avatar src={top.item.avatar} name={top.item.who} size={22} />
             <span className="truncate font-semibold">{top.item.who}</span>
             <span className="num text-[12.5px] text-faint">{top.n}</span>
           </p>
         ) : (
-          <p className="num mt-1 text-[22px] leading-none">–</p>
+          <p className="num text-[22px] leading-none sm:mt-1">–</p>
         )}
       </div>
     </div>
@@ -239,7 +240,8 @@ async function AssetView({ params }: { params: Promise<{ id: string }> }) {
   const a = await asset(id);
   if (!a) notFound();
   const cgId = a.coingecko_id;
-  const [calls, trades, takes, profile, returns, perps, year] = await Promise.all([
+  const hidden = await hiddenSources();
+  const [calls, trades, takes, profile, returns, perps, year, board, sides] = await Promise.all([
     feedItems("calls", 60, { asset: a.id }),
     feedItems("trades", 40, { asset: a.id }),
     feedItems("takes", 40, { asset: a.id }),
@@ -247,6 +249,9 @@ async function AssetView({ params }: { params: Promise<{ id: string }> }) {
     cgId ? coinReturns(cgId) : Promise.resolve({ coin: null, btc: null }),
     cgId ? derivatives() : Promise.resolve(null),
     cgId ? history(cgId, 365) : Promise.resolve([]),
+    // Confluence over the week: the counts, the tracked money, and everyone on each side.
+    confluenceBoard(hidden, { hours: 168, limit: 1, faces: 0, assetIds: [a.id] }).catch(() => []),
+    assetSides(hidden, a.id, 168).catch(() => ({ long: [], short: [], hours: 168 })),
   ]);
   // If the profile is unavailable, the lighter markets call still gives a price and an icon.
   const market = !profile && !returns.coin && cgId ? (await markets([cgId]))[0] : undefined;
@@ -255,6 +260,9 @@ async function AssetView({ params }: { params: Promise<{ id: string }> }) {
   const now = profile?.price ?? returns.coin?.price ?? market?.current_price ?? null;
   const change = profile?.change24h ?? returns.coin?.change24h ?? market?.price_change_percentage_24h ?? null;
   const perp = perps?.rows.find((r) => r.id === cgId) ?? perps?.rows.find((r) => r.symbol === a.symbol);
+  // CoinGecko's categories mix what a coin is with whose portfolio it sits in and which index holds
+  // it. Only the first kind describes it, and two are enough.
+  const tags = (profile?.categories ?? []).filter((c) => !/holdings|portfolio|ecosystem|index|treasur|\betfs?\b|made in|alleged|ventures|capital|\blabs\b|fund\b|coinbase 50|gmci|standard/i.test(c)).slice(0, 2);
   const values = year.map((c) => c.value);
   const range = values.length > 10 ? { low: Math.min(...values), high: Math.max(...values) } : null;
 
@@ -270,7 +278,7 @@ async function AssetView({ params }: { params: Promise<{ id: string }> }) {
               {rank ? <Pill>#{rank}</Pill> : null}
               {a.asset_class !== "crypto" ? <Pill tone="accent">Tokenized {a.asset_class}</Pill> : null}
             </div>
-            {(profile?.categories ?? []).length > 0 ? <p className="mt-1.5 truncate text-[12.5px] text-muted">{profile!.categories.slice(0, 3).join(" · ")}</p> : null}
+            {tags.length > 0 ? <p className="mt-1.5 truncate text-[12.5px] text-muted">{tags.join(" · ")}</p> : null}
           </div>
         </div>
         {now !== null ? (
@@ -286,18 +294,21 @@ async function AssetView({ params }: { params: Promise<{ id: string }> }) {
         <FeedList items={items} title="What your sources said" />
       ) : (
         <div className="grid items-start gap-3 lg:grid-cols-[300px_minmax(0,1fr)] 2xl:grid-cols-[320px_minmax(0,1fr)]">
-          <Rail p={profile} coin={returns.coin} btc={returns.btc} perp={perp} range={range} cgId={cgId} />
-          <div className="flex min-w-0 flex-col gap-3">
+          <Figures p={profile} coin={returns.coin} btc={returns.btc} perp={perp} range={range} cgId={cgId} />
+          {/* On a phone the chart and the sources come first; the figures fold away under them. */}
+          <div className="order-1 flex min-w-0 flex-col gap-3 lg:order-2">
             <section className="panel overflow-hidden">
-              <AssetChart asset={a.id} initialDays={90} height={420} />
+              {/* The price is at the top of the page; the chart says only how far it moved. */}
+              <AssetChart asset={a.id} initialDays={90} height={420} showPrice={false} livePrice={now} />
             </section>
+            <AssetConfluencePanel assetId={a.id} symbol={a.symbol} initial={{ board: board[0] ?? null, sides }} />
             <section className="panel overflow-hidden">
               <div className="flex h-11 items-center border-b border-line px-4">
                 <h2 className="text-[14px] font-semibold">What your sources said</h2>
                 <span className="num ml-auto text-[12.5px] text-faint">{items.length} calls and takes</span>
               </div>
               {items.length > 0 ? <Consensus items={items} /> : null}
-              <FeedList items={items} bare />
+              <AssetFeed items={items} />
             </section>
           </div>
         </div>
@@ -309,7 +320,7 @@ async function AssetView({ params }: { params: Promise<{ id: string }> }) {
 
 export default function AssetPage({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <Suspense fallback={<Skeleton rows={3} height={160} />}>
+    <Suspense fallback={<PageSkeleton header chart={420} rows={6} list="people" />}>
       <AssetView params={params} />
     </Suspense>
   );

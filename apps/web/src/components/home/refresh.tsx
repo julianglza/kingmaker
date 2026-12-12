@@ -220,7 +220,7 @@ export function Refresh() {
         )}
       </button>
       {open && !running && (state || problem) ? (
-        <div className="rise panel absolute right-0 top-10 z-50 w-[300px] px-3.5 pt-3 shadow-2xl shadow-black/50" role="status">
+        <div className="rise panel floating absolute right-0 top-10 z-50 w-[300px] px-3.5 pt-3 shadow-2xl shadow-black/50" role="status">
           {problem ? (
             <p className="text-[12.5px] leading-snug text-down">{problem}</p>
           ) : state ? (

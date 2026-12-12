@@ -12,6 +12,27 @@ import { kindLabel } from "./kinds";
 
 const stagger = (i: number) => ({ "--i": i }) as CSSProperties;
 
+/** The billing page a provider names in an out-of-credits error, when it is one we know. */
+export function billingLink(raw: string): string | null {
+  if (!/\b402\b|credits? depleted|payment required/i.test(raw)) return null;
+  const url = raw.match(/https:\/\/console\.x\.com[^"\s]*/)?.[0];
+  return url ?? null;
+}
+
+/**
+ * A feed's last error, said plainly. What a service sends back is often a block of JSON; the row
+ * shows what it means and what to do, and the full text stays in the tooltip.
+ */
+export function plainError(raw: string): string {
+  if (/\b402\b|credits? depleted|payment required/i.test(raw)) return "Out of credits: nothing new is being fetched. Add credits with the provider to resume.";
+  if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid.*(key|token)/i.test(raw)) return "The provider rejected the key. Check that it is still valid.";
+  if (/\b429\b|rate.?limit|too many requests/i.test(raw)) return "Rate limited by the provider. It will be tried again shortly.";
+  if (/\b5\d\d\b|timeout|timed out|ECONN|ENOTFOUND|fetch failed/i.test(raw)) return "The provider did not answer. It will be tried again shortly.";
+  // Anything else: the message without the JSON around it.
+  const text = raw.replace(/\{[\s\S]*\}/g, "").replace(/\s+/g, " ").trim();
+  return (text || "Could not be read").slice(0, 140);
+}
+
 type Shown = "all" | "on" | "off";
 
 const SHOWN: { value: Shown; label: string }[] = [
@@ -172,12 +193,18 @@ function AccountFeed({ feed, now, noun, defaultOpen = false, hint }: { feed: Man
                 {" "}· {off} <span className="font-sans">off</span>
               </>
             ) : null}{" "}
-            · {feed.items.toLocaleString("en-US")} <span className="font-sans">items · {feed.lastSuccessAt ? `read ${ago(feed.lastSuccessAt, now)} ago` : "not read yet"}</span>
+            · {feed.items.toLocaleString("en-US")} <span className="font-sans">items · {feed.lastSuccessAt ? <span title="Last read">{ago(feed.lastSuccessAt, now)}</span> : "not read yet"}</span>
           </span>
           {hint ? <span className="mt-0.5 block truncate text-[11px] text-muted">{hint}</span> : null}
           {feed.lastError && feed.enabled ? (
             <span className="mt-0.5 block truncate text-[11px] text-down" title={feed.lastError}>
-              {feed.lastError}
+              {plainError(feed.lastError)}
+              {/* Where to fix it, when the provider's own message says where. */}
+              {billingLink(feed.lastError) ? (
+                <a href={billingLink(feed.lastError)!} target="_blank" rel="noreferrer" className="tap ml-1.5 underline decoration-down/40 underline-offset-2 hover:decoration-down">
+                  Open billing ↗
+                </a>
+              ) : null}
             </span>
           ) : null}
         </span>
@@ -208,7 +235,7 @@ function ShowRow({ show, now, i }: { show: ManagedShow; now: number; i: number }
               <span className="block truncate text-[13px] font-medium">{show.name}</span>
               <span className="num mt-0.5 block truncate text-[11px] text-faint">
                 {a.calls} <span className="font-sans">{a.calls === 1 ? "call" : "calls"}</span> · {a.signals - a.calls} <span className="font-sans">takes</span> · {a.items}{" "}
-                <span className="font-sans">episodes{a.lastItemAt ? ` · last ${ago(a.lastItemAt, now)} ago` : ""}</span>
+                <span className="font-sans">episodes{a.lastItemAt ? <span title="Latest episode"> · {ago(a.lastItemAt, now)}</span> : null}</span>
               </span>
             </span>
           </Link>
@@ -255,7 +282,7 @@ function ConfirmationRow({ c, now }: { c: PendingConfirmation; now: number }) {
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block truncate text-[12.5px] font-medium">{c.newsletter}</span>
         <span className="mt-0.5 block truncate text-[11px] text-faint">
-          {c.subject ?? "Confirm your subscription"} · {ago(c.receivedAt, now)} ago
+          {c.subject ?? "Confirm your subscription"} · {ago(c.receivedAt, now)}
         </span>
       </span>
       <a href={c.link} target="_blank" rel="noopener noreferrer nofollow" className="tap shrink-0 rounded-lg border border-line px-2.5 py-1 text-[12px] hover:border-line-strong" title={c.link}>
@@ -275,7 +302,7 @@ function FeedRowSimple({ feed, now }: { feed: ManagedFeed; now: number }) {
       <span className={`min-w-0 flex-1 leading-tight ${feed.enabled ? "" : "opacity-45"}`}>
         <FeedName id={feed.id} name={feed.name} />
         <span className="num mt-0.5 block truncate text-[11px] text-faint">
-          {feed.items.toLocaleString("en-US")} <span className="font-sans">issues · {feed.lastSuccessAt ? `read ${ago(feed.lastSuccessAt, now)} ago` : "not read yet"}</span>
+          {feed.items.toLocaleString("en-US")} <span className="font-sans">issues · {feed.lastSuccessAt ? <span title="Last read">{ago(feed.lastSuccessAt, now)}</span> : "not read yet"}</span>
         </span>
       </span>
       {feed.removable ? <RemoveFeed id={feed.id} name={feed.name} /> : null}
