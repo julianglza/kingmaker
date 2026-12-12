@@ -275,6 +275,11 @@ body {
   transition: none;
   z-index: 30;
 }
+/* While the sidebar slides the page's width changes on every frame; modules keep to it exactly
+   instead of easing toward each new width and trailing behind. */
+html[data-nav-moving] .react-grid-item {
+  transition: none;
+}
 .react-grid-item.react-draggable-dragging > .panel {
   box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.6);
   border-color: var(--line-strong);

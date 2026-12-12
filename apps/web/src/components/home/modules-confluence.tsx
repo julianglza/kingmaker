@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { compactUsd } from "@/lib/format";
 import type { AssetConfluence, AssetSides } from "@/lib/types";
 import { AnimatedNumber } from "../animated-number";
@@ -75,24 +75,29 @@ function Count({ n, joined, side, lead }: { n: number; joined: number; side: "lo
 // A row with room to breathe: the module shows as many of these as fit whole.
 const ROW = 56;
 
-/** How many whole rows fit in the module's body, kept current as it is resized. */
-function useWholeRows<T extends HTMLElement>(): [React.RefObject<T | null>, number | null] {
+/** How many whole rows fit in the module's body and how tall each then is, kept current as it is resized. */
+function useWholeRows<T extends HTMLElement>(): [React.RefObject<T | null>, number | null, number] {
   const ref = useRef<T>(null);
   const [fit, setFit] = useState<number | null>(null);
+  const [height, setHeight] = useState(ROW);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => setFit(Math.max(1, Math.floor(el.clientHeight / ROW)));
+    const measure = () => {
+      const rows = Math.max(1, Math.floor(el.clientHeight / ROW));
+      setFit(rows);
+      setHeight(Math.max(44, el.clientHeight / rows));
+    };
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     measure();
     return () => observer.disconnect();
   }, []);
-  return [ref, fit];
+  return [ref, fit, height];
 }
 
 /** One asset: longs gathered left, shorts right. Opens to show who. Shared with the Markets front page. */
-export function ConfluenceRow({ a, i, open, onToggle, hours, now }: { a: AssetConfluence; i: number; open: boolean; onToggle: () => void; hours: string; now: number }) {
+export function ConfluenceRow({ a, i, open, onToggle, hours, now, height }: { a: AssetConfluence; i: number; open: boolean; onToggle: () => void; hours: string; now: number; /** The row's height where the list sets it; 44px otherwise. */ height?: number }) {
   // The people are fetched the first time the row opens.
   const [built, setBuilt] = useState(false);
   const week = hours === "168";
@@ -108,7 +113,7 @@ export function ConfluenceRow({ a, i, open, onToggle, hours, now }: { a: AssetCo
         aria-controls={`confluence-row-${a.assetId}`}
         title={`${a.symbol}: ${a.longs} long, ${a.shorts} short`}
         className={`tap press-row flex h-11 w-full items-center gap-1.5 px-3 text-left ${open ? "bg-raised/45" : "hover:bg-hover/60"}`}
-        style={{ "--face-wait": `${120 + i * 26}ms` } as CSSProperties}
+        style={{ "--face-wait": `${120 + i * 26}ms`, height } as CSSProperties}
       >
         {/* Longs gather left of the asset and shorts right, so the lean is the shape of the row. */}
         <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
@@ -210,10 +215,21 @@ export function ConfluenceModule() {
   const [openId, setOpenId] = useState<string | null>(null);
   // Only whole rows are shown, sharing the module's height between them: a row cut in half at the
   // bottom edge reads as a glitch. With a row open the list scrolls instead.
-  const [body, fit] = useWholeRows<HTMLDivElement>();
+  const [body, fit, rowHeight] = useWholeRows<HTMLDivElement>();
+  // The list stays loose, every row and scrolling, until a row that was closed has finished folding.
+  const [folding, setFolding] = useState(false);
+  useEffect(() => {
+    if (openId) {
+      setFolding(true);
+      return;
+    }
+    const t = setTimeout(() => setFolding(false), 460);
+    return () => clearTimeout(t);
+  }, [openId]);
+  const loose = openId !== null || folding;
   const all = data ?? [];
-  const rows = openId || fit === null ? all : all.slice(0, fit);
-  const list = useFlip<HTMLUListElement>(rows.map((a) => a.assetId).join(), `${openId}`);
+  const rows = loose || fit === null ? all : all.slice(0, fit);
+  const list = useFlip<HTMLUListElement>(rows.map((a) => a.assetId).join(), `${loose}`);
   const next = <T extends { value: string }>(all: T[], current: T) => all[(all.indexOf(current) + 1) % all.length]!;
   return (
     <Frame failed={failed}
@@ -247,9 +263,9 @@ export function ConfluenceModule() {
         <Empty title={rank.value === "forming" ? "Nobody took a new side today" : "No one has taken a side yet"}>{rank.value === "strongest" ? `Nothing in ${period.words}.` : "Try Strongest."}</Empty>
       ) : (
         // Keyed on what is being ranked, so a new ranking settles in; within one, rows slide.
-        <ul ref={list} key={`${period.value}${rank.value}`} className={`settle ${openId ? "" : "flex h-full flex-col [&>li]:min-h-0 [&>li]:flex-1 [&>li>button]:h-full"}`}>
+        <ul ref={list} key={`${period.value}${rank.value}`} className={`settle ${loose ? "" : "flex h-full flex-col [&>li]:min-h-0 [&>li]:flex-1 [&>li>button]:!h-full"}`}>
           {rows.map((a, i) => (
-            <ConfluenceRow key={a.assetId} a={a} i={i} hours={period.value} now={now} open={openId === a.assetId} onToggle={() => setOpenId((id) => (id === a.assetId ? null : a.assetId))} />
+            <ConfluenceRow key={a.assetId} a={a} i={i} hours={period.value} now={now} height={rowHeight - 1} open={openId === a.assetId} onToggle={() => setOpenId((id) => (id === a.assetId ? null : a.assetId))} />
           ))}
         </ul>
       )}

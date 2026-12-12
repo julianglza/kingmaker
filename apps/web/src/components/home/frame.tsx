@@ -1,22 +1,57 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
-export interface HomeContext {
-  /** Phones and narrow windows: modules sit in one column and the page itself scrolls. */
-  stacked?: boolean;
-  editing: boolean;
-  remove: (key: string) => void;
-  config: Record<string, Record<string, string>>;
-  setConfig: (key: string, patch: Record<string, string>) => void;
+type Config = Record<string, Record<string, string>>;
+
+/**
+ * Every module's settings, held where a module can listen for its own. A module is redrawn when
+ * its settings change, and not when another module's do.
+ */
+export interface ConfigStore {
+  get: () => Config;
+  subscribe: (listener: () => void) => () => void;
+  /** Swap in the whole set: after a load, a reset, or one module's change. */
+  replace: (next: Config) => void;
+  set: (key: string, patch: Record<string, string>) => void;
 }
 
-export const HomeCtx = createContext<HomeContext>({ editing: false, remove: () => {}, config: {}, setConfig: () => {} });
+export function configStore(initial: Config, set: ConfigStore["set"]): ConfigStore {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    replace: (next) => {
+      if (next === value) return;
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    set,
+  };
+}
+
+/**
+ * What the home page shares with its modules, kept apart by how often each changes, so customizing
+ * the layout redraws the title bars and not the lists inside them.
+ */
+export const ConfigCtx = createContext<ConfigStore>(configStore({}, () => {}));
+export const EditCtx = createContext<{ editing: boolean; remove: (key: string) => void }>({ editing: false, remove: () => {} });
+/** Phones and narrow windows: modules sit in one column and the page itself scrolls. */
+export const StackedCtx = createContext(false);
 
 export function useConfig(key: string, defaults: Record<string, string>) {
-  const { config, setConfig } = useContext(HomeCtx);
-  return [{ ...defaults, ...config[key] }, (patch: Record<string, string>) => setConfig(key, patch)] as const;
+  const store = useContext(ConfigCtx);
+  const own = useSyncExternalStore(
+    store.subscribe,
+    () => store.get()[key],
+    () => store.get()[key],
+  );
+  return [{ ...defaults, ...own }, (patch: Record<string, string>) => store.set(key, patch)] as const;
 }
 
 /** The shell every module sits in: a title bar that doubles as the drag handle, and a scrolling body. */
@@ -52,7 +87,7 @@ export function Failed({ what = "This" }: { what?: string }) {
 }
 
 export function Frame({ id, title, href, controls, failed = false, children }: { id: string; title: string; href?: string; controls?: ReactNode; /** The module's data failed to load and there is nothing older to show. */ failed?: boolean; children: ReactNode }) {
-  const { editing, remove } = useContext(HomeCtx);
+  const { editing, remove } = useContext(EditCtx);
   const body = useRef<HTMLDivElement>(null);
   const more = useMore(body);
   return (

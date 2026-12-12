@@ -60,7 +60,7 @@ function LineFigure({ value, className, hidden = false }: { value: number | null
 
 /** Ask the feed to open a call. Falls back to the source's page when no feed is on screen. */
 export function openCall(id: string, sourceId?: string) {
-  if (document.getElementById("module-feed")) window.dispatchEvent(new CustomEvent("kingmaker:open", { detail: id }));
+  if (document.getElementById("module-feed")) window.dispatchEvent(new CustomEvent("kingmaker:open", { detail: { id, sourceId } }));
   else if (sourceId) window.location.assign(`/source/${sourceId}`);
 }
 

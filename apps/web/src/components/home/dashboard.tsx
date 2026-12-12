@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { openSignIn } from "@/components/account/open";
 import ReactGridLayout, { useContainerWidth } from "react-grid-layout";
 import { getCompactor } from "react-grid-layout/core";
 import type { HomeState, LayoutItem } from "@/lib/types";
-import { HomeCtx } from "./frame";
+import { ConfigCtx, EditCtx, StackedCtx, configStore } from "./frame";
 import { Refresh } from "./refresh";
 import { MODULES as CORE_MODULES } from "./modules";
 import { MARKET_MODULES } from "./modules-market";
@@ -72,6 +72,20 @@ const GROUPS: { title: string; keys: string[] }[] = [
   { title: "Yours", keys: ["watchlist", "holdings", "alerts"] },
   { title: "Market", keys: ["global", "movers", "trending", "sectors", "news", "etf", "liquidations", "derivatives", "coin", "screener", "stables", "rwa", "treasuries"] },
 ];
+
+/**
+ * Each module, remembered: the grid redraws on every drag, resize and width change, and a module
+ * has nothing to redraw for any of them.
+ */
+const remembered = new Map<string, ComponentType>();
+function moduleOf(key: string): ComponentType {
+  let found = remembered.get(key);
+  if (!found) {
+    found = memo(MODULES[key]!.component);
+    remembered.set(key, found);
+  }
+  return found;
+}
 
 /** Modules stay exactly where they are put: nothing is pushed or pulled up automatically. */
 const FREE = getCompactor(null, true);
@@ -364,13 +378,18 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
   }, [editing]);
 
   const stacked = mounted && width < 980;
-  const ctx = useMemo(() => ({ stacked, editing, remove, config, setConfig }), [stacked, editing, remove, config, setConfig]);
+  // Modules listen for their own settings, and the store is told before the next paint.
+  const [settings] = useState(() => configStore(config, setConfig));
+  useLayoutEffect(() => settings.replace(config), [settings, config]);
+  const edit = useMemo(() => ({ editing, remove }), [editing, remove]);
   const available = Object.entries(MODULES).filter(([key]) => !layout.some((l) => l.i === key));
   const gridLayout = layout.map((l) => ({ ...l, minW: MODULES[l.i]!.minW, minH: MODULES[l.i]!.minH }));
   const button = "tap h-8 rounded-lg px-3 text-[12.5px]";
 
   return (
-    <HomeCtx.Provider value={ctx}>
+    <ConfigCtx.Provider value={settings}>
+      <EditCtx.Provider value={edit}>
+        <StackedCtx.Provider value={stacked}>
       <div className="mb-3 flex h-8 items-center gap-2">
         <h1 className="text-[15px] font-semibold tracking-[-0.01em]">Home</h1>
         {hint ? (
@@ -473,7 +492,7 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
             {[...layout]
               .sort((a, b) => a.y - b.y || a.x - b.x)
               .map((l) => {
-                const Module = MODULES[l.i]!.component;
+                const Module = moduleOf(l.i);
                 return (
                   // The feed runs at its own length and the page scrolls: a box that scrolls inside a
                   // page that scrolls traps the thumb. The feed itself shows more on request.
@@ -522,7 +541,7 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
             }}
           >
             {layout.map((l) => {
-              const Module = MODULES[l.i]!.component;
+              const Module = moduleOf(l.i);
               return (
                 <div key={l.i} id={`module-${l.i}`}>
                   <Module />
@@ -532,6 +551,8 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
           </ReactGridLayout>
         )}
       </div>
-    </HomeCtx.Provider>
+        </StackedCtx.Provider>
+      </EditCtx.Provider>
+    </ConfigCtx.Provider>
   );
 }

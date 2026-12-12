@@ -11,7 +11,7 @@ import { Segmented, Tabs } from "../segmented";
 import { Select } from "../select";
 import { AssetIcon, Avatar, Empty, Pill, SinceCallChart, Skeleton, Sparkline } from "../ui";
 import { FeedGroup, FeedRow, openCall, rowFigure } from "./feed-row";
-import { Frame, HomeCtx, useConfig, useNow, type ModuleDef } from "./frame";
+import { Frame, StackedCtx, useConfig, useNow, type ModuleDef } from "./frame";
 import { ConfluenceModule } from "./modules-confluence";
 import { useModule, useSeeded } from "./use-module";
 
@@ -104,6 +104,8 @@ function useArrivals(ids: string[] | undefined) {
   return { fresh, clear: () => setFresh(new Set()) };
 }
 
+const FEED_PAGE = 20;
+
 function Feed() {
   const [saved, setCfg] = useConfig("feed", { filter: "all", sort: "recent" });
   // The tab once called Live trades is the Hyperliquid source now.
@@ -122,13 +124,22 @@ function Feed() {
 
   // Another module, an alert link (?open=) or the wallet can ask the feed to open a call.
   useEffect(() => {
-    const show = (id: string) => {
+    const show = (id: string, sourceId?: string) => {
       const item = (data ?? []).find((r) => r.id === id);
+      // The feed holds the latest calls. An older one, from the leaderboard say, is not in it:
+      // its author's page has it.
+      if (!item) {
+        if (sourceId && data) window.location.assign(`/source/${sourceId}`);
+        return;
+      }
       // Positions that were open before tracking began only appear under Hyperliquid.
-      setCfg({ filter: item && !item.hidden ? "all" : "hyperliquid", sort: "recent" });
+      setCfg({ filter: item.hidden ? "hyperliquid" : "all", sort: "recent" });
       setOpenId(id);
     };
-    const onOpen = (e: Event) => show((e as CustomEvent<string>).detail);
+    const onOpen = (e: Event) => {
+      const { id, sourceId } = (e as CustomEvent<{ id: string; sourceId?: string }>).detail;
+      show(id, sourceId);
+    };
     window.addEventListener("kingmaker:open", onOpen);
     const fromUrl = new URLSearchParams(window.location.search).get("open");
     if (fromUrl && data) {
@@ -184,13 +195,29 @@ function Feed() {
   }, [loading]);
   const waiting = groups.filter((g) => g.some((r) => fresh.has(r.id))).length;
   // On a phone the feed is part of the page, so it starts short and grows when asked.
-  const { stacked } = useContext(HomeCtx);
+  const stacked = useContext(StackedCtx);
   const [more, setMore] = useState(0);
-  const shownGroups = stacked ? groups.slice(0, 12 + more) : groups;
+  // In its own scrolling module the feed is drawn a page at a time, the next one just before it
+  // is scrolled to: a list of 150 calls opens as fast as one of 20, and nobody sees the seam.
+  const [pages, setPages] = useState(1);
+  const openAt = openId ? groups.findIndex((g) => g.some((r) => r.id === openId)) : -1;
+  const shownGroups = groups.slice(0, stacked ? 12 + more : Math.max(pages * FEED_PAGE, openAt + 1));
+  const rest = groups.length - shownGroups.length;
+  const hasMore = rest > 0;
+  const next = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const mark = next.current;
+    const body = mark?.closest(".module-body");
+    if (stacked || !mark || !body) return;
+    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setPages((p) => p + 1), { root: body, rootMargin: "800px 0px" });
+    seen.observe(mark);
+    return () => seen.disconnect();
+  }, [stacked, pages, hasMore, cfg.filter, cfg.sort, loading]);
   // Changing the list starts at its top. The row opened from elsewhere is let go, or it would
   // reopen and scroll itself into view every time the list is rebuilt.
   function view(next: Record<string, string>) {
     setOpenId(null);
+    setPages(1);
     setCfg(next);
     top.current?.closest(".module-body")?.scrollTo({ top: 0 });
   }
@@ -241,14 +268,16 @@ function Feed() {
             return (
               <div key={group.length > 1 ? `g${head.itemId}` : head.id} className="[&>article:last-child]:border-b">
                 {label && label !== prev && i > 0 ? <p className="label border-b border-line bg-bg/30 px-4 py-1.5">{label}</p> : null}
-                {group.length > 1 ? <FeedGroup items={group} now={now} index={i} openId={openId} fresh={isFresh} /> : <FeedRow item={head} now={now} index={i} forceOpen={head.id === openId} fresh={isFresh} />}
+                {group.length > 1 ? <FeedGroup items={group} now={now} index={i < FEED_PAGE ? i : 0} openId={openId} fresh={isFresh} /> : <FeedRow item={head} now={now} index={i < FEED_PAGE ? i : 0} forceOpen={head.id === openId} fresh={isFresh} />}
               </div>
             );
           })}
-          {shownGroups.length < groups.length ? (
+          {rest > 0 && stacked ? (
             <button type="button" onClick={() => setMore((m) => m + 20)} className="tap flex h-11 w-full items-center justify-center border-t border-line text-[12.5px] text-muted hover:bg-hover hover:text-fg">
-              Show more <span className="num ml-1.5 text-faint">{groups.length - shownGroups.length}</span>
+              Show more <span className="num ml-1.5 text-faint">{rest}</span>
             </button>
+          ) : rest > 0 ? (
+            <div ref={next} className="h-px" aria-hidden />
           ) : null}
         </div>
       )}

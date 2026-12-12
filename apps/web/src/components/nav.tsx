@@ -67,10 +67,20 @@ export function Nav({ account, admin = false }: { account?: React.ReactNode; adm
   }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.nav = collapsed ? "collapsed" : "open";
+    const root = document.documentElement;
+    const moving = root.dataset.nav !== undefined && root.dataset.nav !== (collapsed ? "collapsed" : "open");
+    root.dataset.nav = collapsed ? "collapsed" : "open";
+    // While the sidebar slides, whatever is laid out against the page's width follows it exactly.
+    if (moving) root.dataset.navMoving = "";
     // Anything that measures its width (the home grid) should re-measure once the slide ends.
-    const t = setTimeout(() => window.dispatchEvent(new Event("resize")), 440);
-    return () => clearTimeout(t);
+    const t = setTimeout(() => {
+      delete root.dataset.navMoving;
+      window.dispatchEvent(new Event("resize"));
+    }, 440);
+    return () => {
+      clearTimeout(t);
+      delete root.dataset.navMoving;
+    };
   }, [collapsed]);
 
   function toggle() {
