@@ -11,10 +11,14 @@ import type { FeedItem, Position, WatchRow } from "./types";
 const DAY = 86_400_000;
 
 function context(row: SignalRow): string {
-  if (row.speaker_name) return row.source_name;
+  // On a show the byline is the show, and this says who spoke: a host by name, a guest marked as
+  // one, and the hosts together when the captions do not tell which voice it was.
+  if (row.source_kind === "show") {
+    if (row.speaker_name) return row.speaker_role === "host" ? row.speaker_name : `${row.speaker_name}, guest`;
+    return row.show_solo ? "Host" : "Hosts";
+  }
   if (row.source_kind === "x_account") return row.handle ? `@${row.handle}` : "X";
   if (row.source_kind === "trader") return row.handle ? `@${row.handle} · Hyperliquid` : "Hyperliquid";
-  if (row.source_kind === "show") return "Show";
   return "Newsletter";
 }
 
@@ -161,8 +165,10 @@ export async function feedItems(filter: FeedFilter, limit: number, extra: { asse
       assetImage: r.image_url,
       who: r.speaker_name ?? r.source_name,
       whoId: r.speaker_id ?? r.source_id,
+      avatar: r.speaker_name ? r.speaker_avatar : r.avatar_url,
+      from: { id: r.source_id, name: r.source_name, avatar: r.avatar_url },
       context: context(r),
-      avatar: r.speaker_name ? null : r.avatar_url,
+      speaker: r.speaker_id && r.speaker_name ? { id: r.speaker_id, name: r.speaker_name, avatar: r.speaker_avatar } : null,
       sourceKind: r.source_kind,
       platform: r.platform,
       track,

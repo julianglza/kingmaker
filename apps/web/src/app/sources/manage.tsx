@@ -8,7 +8,7 @@ import { ago } from "@/lib/format";
 import type { ManagedAccount, ManagedFeed, ManagedShow, PendingConfirmation, SourceManager } from "@/lib/sources";
 import { changeFeedName, confirmationDone } from "./actions";
 import { FeedSwitch, MuteSwitch, RemoveFeed } from "./controls";
-import { KIND } from "./kinds";
+import { kindLabel } from "./kinds";
 
 const stagger = (i: number) => ({ "--i": i }) as CSSProperties;
 
@@ -88,7 +88,7 @@ function FeedName({ id, name }: { id: string; name: string }) {
 /** One account with its activity and its switch. Off hides it everywhere and stops reading its posts. */
 function AccountCell({ a, now, i }: { a: ManagedAccount; now: number; i: number }) {
   const takes = a.signals - a.calls;
-  const who = a.kind === "x_account" && a.handle ? `@${a.handle}` : (KIND[a.kind] ?? a.kind);
+  const who = a.kind === "x_account" && a.handle ? `@${a.handle}` : kindLabel(a);
   return (
     <li className="stagger row flex items-center gap-3 border-b border-r border-line px-3.5" style={stagger(Math.min(i, 24))}>
       <Link href={`/source/${a.id}`} className={`flex h-[52px] min-w-0 flex-1 items-center gap-2.5 transition-opacity duration-300 ${a.muted ? "opacity-45" : ""}`}>
@@ -220,7 +220,7 @@ function ShowRow({ show, now, i }: { show: ManagedShow; now: number; i: number }
         )}
         {show.guests.length ? (
           <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="tap flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11.5px] text-muted hover:bg-hover hover:text-fg">
-            {show.guests.length} {show.guests.length === 1 ? "guest" : "guests"} <Chevron open={open} />
+            {show.guests.length} {show.guests.length === 1 ? "person" : "people"} <Chevron open={open} />
           </button>
         ) : null}
         {a ? <MuteSwitch id={a.id} name={show.name} muted={a.muted} /> : null}
@@ -237,7 +237,7 @@ function ShowRow({ show, now, i }: { show: ManagedShow; now: number; i: number }
         ))}
       </div>
       <div className="expand" data-open={open}>
-        <div className="border-t border-line">{open ? <AccountGrid accounts={show.guests} now={now} empty="No guests yet" /> : null}</div>
+        <div className="border-t border-line">{open ? <AccountGrid accounts={show.guests} now={now} empty="No one heard yet" /> : null}</div>
       </div>
     </li>
   );

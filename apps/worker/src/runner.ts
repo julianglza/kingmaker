@@ -1,6 +1,7 @@
 import { evaluateAlerts } from './alerts';
 import { syncSourcePictures } from './avatars';
 import { briefIfDue } from './brief';
+import { draftCasts } from './extract/cast';
 import { extractPending } from './extract/extract';
 import { readPosts } from './extract/read';
 import { ingestEmail } from './ingest/email';
@@ -173,6 +174,12 @@ export async function tick(ctx: Ctx): Promise<{ runs: RunSummary[] }> {
   await syncSourcePictures(ctx, { limit: 5 });
   if (transcripts.ready + transcripts.skipped + transcripts.retrying + transcripts.unavailable > 0) {
     ctx.log('transcripts', transcripts);
+  }
+  // A show with no cast yet gets one drafted, one show a pass, so its speakers are named right.
+  try {
+    await draftCasts(ctx, { limit: 1 });
+  } catch (err) {
+    ctx.log('cast draft failed', { error: err instanceof Error ? err.message : String(err) });
   }
   await processSignals(ctx);
   const alerts = await evaluateAlerts(ctx);

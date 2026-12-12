@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isAdmin, viewer } from "@/lib/viewer";
 import { Suspense } from "react";
@@ -5,9 +6,10 @@ import { FeedList } from "@/components/feed-list";
 import { Avatar, Pill, Skeleton, Stat, StatStrip } from "@/components/ui";
 import { ago } from "@/lib/format";
 import { feedItems } from "@/lib/modules";
-import { sourceProfile } from "@/lib/sources";
-import { KIND } from "../../sources/kinds";
+import { heardOn, showCast, sourceProfile } from "@/lib/sources";
+import { kindLabel } from "../../sources/kinds";
 import { MuteSwitch } from "../../sources/controls";
+import { CastEditor } from "./cast";
 import { Track } from "./track";
 
 export const metadata = { title: "Source" };
@@ -20,6 +22,11 @@ async function SourceView({ params }: { params: Promise<{ id: string }> }) {
   const fetched = (await Promise.all((["calls", "trades", "takes"] as const).map((filter) => feedItems(filter, 60, { source: id })))).flat();
   const items = [...new Map(fetched.map((i) => [i.id, i])).values()].sort((a, b) => b.calledAt.localeCompare(a.calledAt));
   const now = Date.now();
+  const admin = isAdmin(await viewer());
+  // Who is on a show, so its speakers are named right: the admin checks the drafted cast here.
+  const cast = admin && source.kind === "show" ? await showCast(source.id) : null;
+  // Someone heard on shows: which ones, so "Host" or "Guest" says where.
+  const shows = source.kind === "person" ? await heardOn(source.id) : [];
   // X accounts are never scored: activity only.
   const scored = source.kind !== "x_account";
   return (
@@ -29,16 +36,29 @@ async function SourceView({ params }: { params: Promise<{ id: string }> }) {
         <div className="min-w-0 flex-1 leading-tight">
           <h1 className="flex items-center gap-2 text-[20px] font-semibold tracking-[-0.02em]">
             <span className="truncate">{source.name}</span>
-            <Pill>{KIND[source.kind] ?? source.kind}</Pill>
+            <Pill>{kindLabel(source)}</Pill>
             {source.muted ? <Pill tone="warn">Muted</Pill> : null}
           </h1>
+          {shows.length > 0 ? (
+            <p className="truncate text-[12px] text-muted">
+              On{" "}
+              {shows.map((s, i) => (
+                <span key={s.id}>
+                  {i > 0 ? ", " : null}
+                  <Link href={`/source/${s.id}`} className="tap hover:text-fg">
+                    {s.name}
+                  </Link>
+                </span>
+              ))}
+            </p>
+          ) : null}
           {source.handle ? (
             <a href={`https://x.com/${source.handle}`} target="_blank" rel="noreferrer" className="tap text-[12px] text-muted hover:text-fg">
               @{source.handle}
             </a>
           ) : null}
         </div>
-        {isAdmin(await viewer()) ? <MuteSwitch id={source.id} name={source.name} muted={source.muted} /> : null}
+        {admin ? <MuteSwitch id={source.id} name={source.name} muted={source.muted} /> : null}
       </header>
       {scored ? (
         <Track source={source} />
@@ -50,6 +70,7 @@ async function SourceView({ params }: { params: Promise<{ id: string }> }) {
           <Stat label="Last active" value={source.lastAt ? ago(source.lastAt, now) : "–"} />
         </StatStrip>
       )}
+      {cast ? <CastEditor id={source.id} data={cast} /> : null}
       <FeedList items={items} title="Calls" />
     </div>
   );

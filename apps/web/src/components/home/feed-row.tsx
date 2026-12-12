@@ -278,11 +278,18 @@ export function Opened({ item, now, nested = false, bare = false }: { item: Feed
           </Link>
         ) : null}
         {nested ? null : (
-          <Link href={`/source/${item.whoId}`} className="tap inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
-            <Avatar src={item.avatar} name={item.who} size={14} />
-            {item.who}
+          <Link href={`/source/${item.from.id}`} className="tap inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
+            <Avatar src={item.from.avatar} name={item.from.name} size={14} />
+            {item.from.name}
           </Link>
         )}
+        {/* On a show, the person who said it has a record of their own. */}
+        {!nested && item.speaker ? (
+          <Link href={`/source/${item.speaker.id}`} className="tap inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
+            <Avatar src={item.speaker.avatar} name={item.speaker.name} size={14} />
+            {item.speaker.name}
+          </Link>
+        ) : null}
         {item.sourceKind === "trader" && item.sizeUsd ? <span className="num px-2.5 text-[12.5px] text-muted">{compactUsd(item.sizeUsd)} position</span> : null}
         {item.conviction && item.sourceKind !== "trader" ? <Conviction level={item.conviction} /> : null}
         {item.sourceUrl && !nested && !(item.platform === "x" && post) ? (
@@ -363,10 +370,10 @@ export function FeedGroup({ items, now, index = 0, openId = null, fresh = false 
         aria-expanded={open}
         className={`group/row tap press-row flex w-full items-start gap-2.5 px-4 py-3 text-left ${open ? "" : "hover:bg-hover/60"}`}
       >
-        <Avatar src={head.avatar} name={head.who} size={44} />
+        <Avatar src={head.from.avatar} name={head.from.name} size={44} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-baseline gap-1.5">
-            <span className="truncate text-[14px] font-bold leading-5 text-fg">{head.who}</span>
+            <span className="truncate text-[14px] font-bold leading-5 text-fg">{head.from.name}</span>
             <span className="min-w-0 shrink truncate text-[13.5px] leading-5 text-faint">
               {head.context} ·{" "}
               <OriginalLink url={head.sourceUrl} platform={head.platform}>
@@ -457,9 +464,9 @@ export function FeedGroup({ items, now, index = 0, openId = null, fresh = false 
                 ))}
               </div>
               <div className="-ml-2.5 mt-3 flex items-center gap-0.5">
-                <Link href={`/source/${head.whoId}`} className="tap inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
-                  <Avatar src={head.avatar} name={head.who} size={14} />
-                  {head.who}
+                <Link href={`/source/${head.from.id}`} className="tap inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
+                  <Avatar src={head.from.avatar} name={head.from.name} size={14} />
+                  {head.from.name}
                 </Link>
                 {head.sourceUrl && !head.post ? (
                   <a href={head.sourceUrl} target="_blank" rel="noreferrer" className="tap ml-auto inline-flex h-7 items-center rounded-full px-2.5 text-[12.5px] text-muted hover:bg-raised hover:text-fg">
@@ -513,11 +520,11 @@ export function FeedRow({ item, now, index = 0, forceOpen = false, nested = fals
     <article ref={ref} className={`${fresh ? "arrive" : "stagger"} scroll-mt-12 border-b border-line transition-colors duration-300 last:border-b-0 ${open ? (nested ? "bg-raised/60" : "bg-raised/45") : ""}`} style={{ "--i": index } as React.CSSProperties}>
       <button onClick={toggle} aria-expanded={open} className={`group/row flex w-full gap-2.5 text-left ${fixed ? "cursor-default items-start px-4 pb-3 pr-14 pt-5" : `tap press-row ${nested ? "items-center py-2.5 pl-4 pr-4 @[520px]:pl-[70px]" : "items-start px-4 py-3"} ${open ? "" : "hover:bg-hover/60"}`}`}>
         {/* Two 20px lines, name and ticker, 4px apart beside a 44px picture: X's proportions. */}
-        {nested ? null : <Avatar src={item.avatar} name={item.who} size={44} />}
+        {nested ? null : <Avatar src={item.from.avatar} name={item.from.name} size={44} />}
         <div className="min-w-0 flex-1">
           {nested ? null : (
             <div className="flex min-w-0 items-baseline gap-1.5">
-              <span className="truncate text-[14px] font-bold leading-5 text-fg">{item.who}</span>
+              <span className="truncate text-[14px] font-bold leading-5 text-fg">{item.from.name}</span>
               <span className="min-w-0 shrink truncate text-[13.5px] leading-5 text-faint">
                 {item.context} ·{" "}
                 <OriginalLink url={item.sourceUrl} platform={item.platform}>

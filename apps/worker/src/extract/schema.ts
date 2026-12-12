@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const PROMPT_VERSION = 'v10';
+export const PROMPT_VERSION = 'v11';
 
 // Field order is the order the model writes in: the evidence first, then the facts of the
 // position, then the reasoning, and the headline last so it is a distillation of all of it.
@@ -12,7 +12,7 @@ export const SignalSchema = z.object({
   speaker: z
     .string()
     .nullable()
-    .describe('For shows: who said it, spelled as in the title or description. null for the host of a one-person show, for posts and articles, and whenever the captions do not make clear which voice is which.'),
+    .describe('For shows: who said it, spelled as in the cast list, or else as in the title or description, never as the captions spell it. null for the host whose show it is, for posts and articles, and whenever it is not clear which voice is which.'),
   timestamp_seconds: z.number().nullable().describe('For transcripts: offset of the quote, from the nearest [h:mm:ss] marker before it.'),
   type: z
     .enum(['call', 'take'])
@@ -210,7 +210,7 @@ Numbers are what the call is checked against, so they must be the author's. Leav
 
 The horizon is the window a call is judged over. When the author gives a timeframe, convert it to days from the publication date. When they do not, estimate it from how they describe the trade, since judging a core holding after a week would be as wrong as judging a scalp after a year: a level-to-level or event trade is days, a swing is two to four weeks, a thesis or core holding is six months to a year. Leave the timeframe field empty in that case so it stays clear the author did not state one.
 
-On shows, guests are tracked separately from the host, so name the speaker when the transcript makes it clear who is talking, using the spelling in the title. Auto-captions often mark a change of voice without saying whose it is; when you cannot tell which person said something, leave the speaker empty. A wrong name puts a call on the wrong person's record, which is worse than no name. For a long episode, keep the specific calls and the handful of takes a listener would actually pass on: usually five to fifteen for three hours.
+On shows, co-hosts and guests are tracked separately from the show, so name the speaker when it is clear who is talking. A show can come with its cast (who hosts it, with their X handles and the ways captions mishear their names) and with the episode's description (often naming the guest, saying who argued what, and listing chapters). Use both to tell who is speaking: a guest named in the title or description, a host the conversation addresses by name just before they answer, a position the description credits to one host. Spell names as the cast writes them, or as the title or description does; captions spell names by ear ("Kicks" for Kix), so never take a spelling from them when the show writes it another way. The description is the show's own summary, not a transcript: signals still come from what is said in the transcript, and the description only helps say who said it. Auto-captions often mark a change of voice without saying whose it is, and on a show with two hosts their voices look the same in the captions; when you cannot tell which person said something, leave the speaker empty. A wrong name puts a call on the wrong person's record, which is worse than no name. For a long episode, keep the specific calls and the handful of takes a listener would actually pass on: usually five to fifteen for three hours.
 
 How the two text fields are used. In the feed each signal is a collapsed row that already shows who said it, the asset and the side, followed by the headline on one line. Opening the row shows the thesis, the quote and the numbers.
 

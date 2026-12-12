@@ -49,6 +49,11 @@ export interface SignalRow {
   avatar_url: string | null;
   speaker_id: string | null;
   speaker_name: string | null;
+  speaker_avatar: string | null;
+  /** On a show: "host" when the speaker is in the show's cast as a host, "guest" otherwise. */
+  speaker_role: "host" | "guest" | null;
+  /** On a show: true when one person is the show (its cast has a "show" voice and no co-hosts). */
+  show_solo: boolean | null;
   item_id: string;
   item_url: string | null;
   item_title: string | null;
@@ -78,7 +83,15 @@ const SIGNAL_SELECT = `
          a.id as asset_id, a.symbol, a.name as asset_name, a.image_url, a.coingecko_id, a.asset_class,
          src.id as source_id, src.kind as source_kind, src.name as source_name, src.handle, src.avatar_url,
          src.external_id as source_external_id,
-         p.id as speaker_id, p.name as speaker_name,
+         p.id as speaker_id, p.name as speaker_name, p.avatar_url as speaker_avatar,
+         case when p.id is null then null
+              when exists (select 1 from jsonb_array_elements(case when jsonb_typeof(src.meta->'cast') = 'array' then src.meta->'cast' else '[]'::jsonb end) c
+                            where c->>'role' in ('host', 'show') and lower(regexp_replace(c->>'name', '[^a-zA-Z0-9]', '', 'g')) = p.external_id)
+              then 'host' else 'guest' end as speaker_role,
+         case when src.kind = 'show' then
+           exists (select 1 from jsonb_array_elements(case when jsonb_typeof(src.meta->'cast') = 'array' then src.meta->'cast' else '[]'::jsonb end) c where c->>'role' = 'show')
+           and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(src.meta->'cast') = 'array' then src.meta->'cast' else '[]'::jsonb end) c where c->>'role' = 'host')
+         end as show_solo,
          i.id as item_id, i.url as item_url, i.title as item_title, i.text as item_text, i.platform, i.published_at as item_published_at,
          -- An X post's link entities, and its full text when it is a long post, for showing it as X requires.
          case when i.platform = 'x' then coalesce(i.raw->'note_tweet'->'entities', i.raw->'entities') end as item_entities,

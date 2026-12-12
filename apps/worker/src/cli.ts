@@ -5,6 +5,7 @@ import { charge, createDb, getBudgetStatus, migrate, setBudget, type Db, type Pr
 import { evaluateAlerts } from './alerts';
 import { syncSourcePictures } from './avatars';
 import { generateBrief } from './brief';
+import { draftCasts } from './extract/cast';
 import { extractPending } from './extract/extract';
 import { readPosts } from './extract/read';
 import { createAnthropicExtractor } from './extract/llm';
@@ -45,6 +46,7 @@ const USAGE = `Usage: npm run cli -- <command>
   ingest [--feed <feed-id>]                 Poll feeds once now, then fetch waiting transcripts
   extract [--posts N] [--long N]            Extract signals from N batches of posts and N long items
   reextract [--feed <feed-id>]              Discard extracted signals and queue their items again
+  cast:draft [--source <id>] [--all]        Draft the cast of shows that have none (one show, or every show again)
   read [--days N] [--limit N]               Write our read of X posts from the last N days (default 7) that have none
   price                                     Resolve assets and entry prices for new signals
   mark                                      Mark open calls to market
@@ -113,6 +115,8 @@ async function main() {
       date: { type: 'string' },
       from: { type: 'string' },
       to: { type: 'string' },
+      source: { type: 'string' },
+      all: { type: 'boolean' },
     },
   });
   const [command, ...args] = positionals;
@@ -255,6 +259,15 @@ async function main() {
           [scope],
         );
         console.log(`Removed ${(removed as { rowCount?: number }).rowCount ?? 'the'} signals; queued ${queued.rows.length} items.`);
+        break;
+      }
+      case 'cast:draft': {
+        // One show (--source <id>), every show again (--all), or the shows that have no cast yet.
+        if (values.all) await db.query(`update sources set meta = meta || '{"castRedraft": true}'::jsonb where kind = 'show' and not muted`);
+        const result = await draftCasts(ctx, { limit: 100, sourceId: values.source });
+        const shows = await db.query<{ name: string; cast: unknown }>(`select name, meta->'cast' as cast from sources where kind = 'show' order by name`);
+        for (const show of shows.rows) console.log(`${show.name}: ${JSON.stringify(show.cast ?? null)}`);
+        console.log(`Drafted ${result.drafted} casts for $${result.cost.toFixed(3)}.`);
         break;
       }
       case 'price': {

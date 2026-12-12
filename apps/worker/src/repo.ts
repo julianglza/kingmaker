@@ -48,7 +48,9 @@ export async function upsertSource(
        -- the one found for the source earlier in place.
        set name = excluded.name, handle = excluded.handle, url = coalesce(excluded.url, sources.url),
            avatar_url = coalesce(excluded.avatar_url, sources.avatar_url), bio = coalesce(excluded.bio, sources.bio),
-           meta = excluded.meta, updated_at = now()
+           -- Merged, not replaced: a show's cast and other settings kept in meta outlive each poll.
+           -- A profile arriving for a placeholder clears the placeholder mark.
+           meta = (sources.meta - 'placeholder') || excluded.meta, updated_at = now()
      returning id`,
     params,
   );

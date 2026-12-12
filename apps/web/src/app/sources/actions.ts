@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { canSave, isAdmin, ownerOf, viewer } from "@/lib/viewer";
 import { setHidden } from "@/lib/visibility";
-import { addFeed, dismissConfirmation, isUuid, removeEmptyFeed, renameFeed, setFeedEnabled, setSourceMuted, type AddFeedResult } from "@/lib/sources";
+import { addFeed, askForCastDraft, cleanCast, dismissConfirmation, isUuid, removeEmptyFeed, renameFeed, saveCast, setFeedEnabled, setSourceMuted, type AddFeedResult } from "@/lib/sources";
 
 export async function muteSource(id: string, muted: boolean): Promise<boolean> {
   if (!isUuid(id) || typeof muted !== "boolean" || !isAdmin(await viewer())) return false;
@@ -58,5 +58,21 @@ export async function removeFeed(id: string): Promise<boolean> {
   if (!isUuid(id) || !isAdmin(await viewer())) return false;
   const ok = await removeEmptyFeed(id);
   revalidatePath("/sources");
+  return ok;
+}
+
+export async function saveShowCast(id: string, cast: unknown): Promise<boolean> {
+  if (!isUuid(id) || !isAdmin(await viewer())) return false;
+  const cleaned = cleanCast(cast);
+  if (!cleaned) return false;
+  const ok = await saveCast(id, cleaned);
+  revalidatePath(`/source/${id}`);
+  return ok;
+}
+
+export async function redraftShowCast(id: string): Promise<boolean> {
+  if (!isUuid(id) || !isAdmin(await viewer())) return false;
+  const ok = await askForCastDraft(id);
+  revalidatePath(`/source/${id}`);
   return ok;
 }

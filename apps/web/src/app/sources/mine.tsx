@@ -342,7 +342,7 @@ export function MySources({ data, canSave, now }: { data: MyCatalog; canSave: bo
           </Grid>
           {data.shows.some((s) => s.guests.length) && !filtering ? (
             <div className="flex flex-wrap gap-1.5 border-t border-line px-3.5 py-2.5">
-              <span className="label mr-1 self-center">Guests</span>
+              <span className="label mr-1 self-center">Hosts and guests</span>
               {data.shows
                 .filter((s) => s.guests.length)
                 .map((s) => (
@@ -362,7 +362,7 @@ export function MySources({ data, canSave, now }: { data: MyCatalog; canSave: bo
             .filter((s) => s.guests.length > 0 && (filtering ? s.guests.some(keep) : open.has(s.show.id)))
             .map((s) => (
               <div key={s.show.id} className="settle border-t border-line">
-                <p className="label px-3.5 pb-1.5 pt-2.5">Guests on {s.show.name}</p>
+                <p className="label px-3.5 pb-1.5 pt-2.5">On {s.show.name}</p>
                 <Grid>
                   {s.guests.filter(keep).map((g, j) => (
                     <AccountCell

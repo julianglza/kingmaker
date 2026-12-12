@@ -263,9 +263,9 @@ function LeaderHero({ item, now }: { item: FeedItem; now: number }) {
   return (
     <button onClick={() => openCall(item.id, item.whoId)} className="row block w-full px-4 pb-4 pt-3.5 text-left">
       <div className="flex items-center gap-2.5">
-        <Avatar src={item.avatar} name={item.who} size={36} />
+        <Avatar src={item.from.avatar} name={item.from.name} size={36} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-bold leading-5">{item.who}</p>
+          <p className="truncate text-[14px] font-bold leading-5">{item.from.name}</p>
           <p className="truncate text-[12.5px] leading-5 text-faint">
             {item.context} · {ago(item.calledAt, now)}
           </p>
@@ -349,10 +349,10 @@ function Leaderboard() {
             <li key={item.id} className="stagger border-b border-line last:border-b-0" style={{ "--i": i } as React.CSSProperties}>
               <button onClick={() => openCall(item.id, item.whoId)} className="row flex w-full items-center gap-2.5 px-4 py-3 text-left">
                 <span className={`num w-4 shrink-0 text-center text-[12.5px] ${i === 0 ? "font-semibold text-fg" : "text-faint"}`}>{i + 1}</span>
-                <Avatar src={item.avatar} name={item.who} size={32} />
+                <Avatar src={item.from.avatar} name={item.from.name} size={32} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 leading-5">
-                    <span className="truncate text-[14px] font-bold">{item.who}</span>
+                    <span className="truncate text-[14px] font-bold">{item.from.name}</span>
                     {item.symbol ? (
                       <span className={`inline-flex shrink-0 items-center gap-1 text-[12.5px] font-semibold ${item.direction === "short" ? "text-down" : "text-up"}`}>
                         <svg width="8" height="8" viewBox="0 0 10 10" aria-hidden className={item.direction === "short" ? "rotate-180" : ""}>
@@ -363,7 +363,11 @@ function Leaderboard() {
                       </span>
                     ) : null}
                   </span>
-                  <span className="mt-0.5 block truncate text-[12.5px] leading-5 text-muted">{item.headline ?? item.thesis}</span>
+                  <span className="mt-0.5 block truncate text-[12.5px] leading-5 text-muted">
+                    {/* On a show, who said it comes first: the bold name above is the show. */}
+                    {item.speaker ? <span className="text-fg/80">{item.context} · </span> : null}
+                    {item.headline ?? item.thesis}
+                  </span>
                 </span>
                 {item.track.length > 1 && item.entry !== null ? (
                   <span className="hidden shrink-0 @[330px]:block">

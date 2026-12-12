@@ -1,5 +1,6 @@
 import { evaluateAlerts } from './alerts';
 import { briefIfDue } from './brief';
+import { draftCasts } from './extract/cast';
 import { extractPending } from './extract/extract';
 import { readPosts } from './extract/read';
 import { syncSourcePictures } from './avatars';
@@ -94,6 +95,13 @@ export async function refresh(ctx: Ctx, opts: { due?: boolean } = {}): Promise<R
     await save(ctx, state);
     await processTranscripts(ctx, 10);
     await syncSourcePictures(ctx, { limit: 10 });
+    // A new show gets its cast before its episodes are read, so their speakers are named right.
+    try {
+      const cast = await draftCasts(ctx, { limit: 3 });
+      state.totals.claudeCost += cast.cost;
+    } catch (err) {
+      ctx.log('cast draft failed', { error: err instanceof Error ? err.message : String(err) });
+    }
 
     state.step = 'reading';
     await save(ctx, state);

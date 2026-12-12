@@ -3,6 +3,7 @@ import type { Ctx } from '../types';
 import { createAnthropicCaller, type LlmRequest } from './llm';
 import { deriveImportance, PROMPT_VERSION, SYSTEM_PROMPT, type ExtractedSignal } from './schema';
 import { corrected, reading, renderSincerity, rulings, SINCERITY_PROMPT, SINCERITY_VERSION, SinceritySchema, type Ruling, type SincerityOutput } from './sincerity';
+import { castOf, cleanDescription, renderCast, resolveSpeaker, squash, type CastMember } from './speakers';
 
 export const POSTS_PER_CALL = 12;
 /**
@@ -32,7 +33,11 @@ export interface RenderItem {
   title: string | null;
   text: string;
   published_at: Date | string;
+  /** A show's cast (sources.meta.cast): who hosts it and how their names are spelled. */
+  cast?: unknown;
   raw: {
+    /** A video's or episode's description, as the show wrote it. */
+    description?: string;
     id?: string;
     author_id?: string;
     referenced_tweets?: { type: string; id: string }[];
@@ -139,7 +144,7 @@ async function claim(ctx: Ctx, long: boolean, limit: number, lane?: { index: num
        from picked, sources s
       where i.id = picked.id and s.id = i.source_id
       returning i.id, i.platform, i.kind, i.source_id, s.name as source_name, s.handle, i.title, i.text,
-                i.published_at, i.raw, i.extraction_attempts`,
+                i.published_at, i.raw, i.extraction_attempts, s.meta->'cast' as cast`,
     [now, long, limit, lane?.index ?? null, lane?.of ?? 1],
   );
   return rows.sort((a, b) => new Date(a.published_at).getTime() - new Date(b.published_at).getTime());
@@ -261,7 +266,14 @@ export function renderDocument(item: RenderItem, body: string): string {
         : item.platform === 'email'
           ? 'a newsletter issue that arrived by email (its author is the newsletter)'
           : 'an article';
-  return `Extract signals from this document. It is ${what} from ${author(item)}, published ${when}.\nTitle: ${item.title ? decodeEntities(item.title) : '(none)'}\n\n<source>\n${decodeEntities(body)}\n</source>`;
+  const show = item.platform === 'youtube' || item.platform === 'podcast';
+  const description = show ? cleanDescription(item.raw?.description && decodeEntities(item.raw.description)) : null;
+  const cast = show ? renderCast(castOf(item.cast)) : null;
+  const context = [
+    description ? `\n\n<description>\n${description}\n</description>` : '',
+    cast ? `\n\n<cast>\n${cast}\n</cast>` : '',
+  ].join('');
+  return `Extract signals from this document. It is ${what} from ${author(item)}, published ${when}.\nTitle: ${item.title ? decodeEntities(item.title) : '(none)'}${context}\n\n<source>\n${decodeEntities(body)}\n</source>`;
 }
 
 // Both sides are decoded: the stored post still has X's entities in it, and the model's quote is
@@ -303,32 +315,68 @@ export function horizonFromLabel(label: string | null): number | null {
   return null;
 }
 
-const squash = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
-
 /**
- * A named speaker who is not the show itself becomes their own source, so a guest's calls are
- * scored as theirs. Returns null for the host or when no speaker was identified.
+ * The record a show's speaker is scored on. Null means the show's own: its host, or a voice nobody
+ * could name. A co-host or guest gets a record of their own, so their calls are scored as theirs.
+ * The name is first settled against the show's cast and what the episode's title and description
+ * write (see resolveSpeaker); a name heard only in the captions opens no new record, and counts
+ * only when it is someone already known.
  */
 async function speakerSource(q: Queryable, item: PendingItem, speaker: string | null): Promise<string | null> {
-  const name = speaker?.trim();
-  if (!name || (item.platform !== 'youtube' && item.platform !== 'podcast')) return null;
-  // A podcast transcript's voice labels are not people.
-  if (/^speaker\s*\d+$/i.test(name)) return null;
+  if (item.platform !== 'youtube' && item.platform !== 'podcast') return null;
+  const cast = castOf(item.cast);
+  const resolved = resolveSpeaker(speaker, { name: item.source_name, cast, title: item.title, description: item.raw?.description ?? null });
+  if (resolved.kind === 'none' || resolved.kind === 'show') return null;
+  if (resolved.kind === 'cast') return personFor(q, resolved.member.name, resolved.member);
+  const known = await knownPerson(q, resolved.name);
+  if (known) return known;
+  return resolved.kind === 'written' ? personFor(q, resolved.name, null) : null;
+}
+
+/** A person already on record under this name or one of its other spellings, or an X account we follow. */
+async function knownPerson(q: Queryable, name: string): Promise<string | null> {
   const key = squash(name);
-  const host = squash(item.source_name);
-  if (key.length < 2 || host.includes(key) || key.includes(host)) return null;
-  // If this person is also an account we follow, note the link without merging the two.
-  const known = await q.query<{ id: string }>(
+  const person = await q.query<{ id: string }>(
+    `select id from sources where kind = 'person' and (external_id = $1 or coalesce(meta->'aliasKeys', '[]'::jsonb) ? $1) limit 1`,
+    [key],
+  );
+  if (person.rows[0]) return person.rows[0].id;
+  const account = await xAccount(q, key);
+  return account ? personFor(q, name, null, account) : null;
+}
+
+async function xAccount(q: Queryable, key: string): Promise<string | null> {
+  const { rows } = await q.query<{ id: string }>(
     `select id from sources where kind = 'x_account'
         and (lower(regexp_replace(handle, '[^a-zA-Z0-9]', '', 'g')) = $1
           or lower(regexp_replace(name, '[^a-zA-Z0-9]', '', 'g')) = $1) limit 1`,
     [key],
   );
-  // The first spelling seen is kept, so later variants of a name land on the same person.
+  return rows[0]?.id ?? null;
+}
+
+/**
+ * The person record for a name, made the first time it is needed. A cast member's record carries
+ * their other spellings, so a name the captions get wrong still lands on them; if they are also an
+ * account we follow (by name or handle), the link is noted without merging the two.
+ */
+async function personFor(q: Queryable, name: string, member: CastMember | null, account?: string | null): Promise<string> {
+  const key = squash(name);
+  const linked = account ?? (await xAccount(q, key)) ?? (member?.handle ? await xAccount(q, squash(member.handle)) : null);
+  const aliasKeys = member ? [...new Set([...member.aliases, ...(member.handle ? [member.handle] : [])].map(squash).filter((k) => k && k !== key))] : [];
+  const meta = { ...(linked ? { sameAsSourceId: linked } : {}), ...(aliasKeys.length > 0 ? { aliasKeys } : {}) };
+  // The first spelling seen is kept; later aliases are added to it. A person who is also an account
+  // we follow shows that account's picture.
   await q.query(
-    `insert into sources (kind, external_id, name, meta) values ('person', $1, $2, $3::jsonb)
-     on conflict (kind, external_id) do nothing`,
-    [key, name, JSON.stringify(known.rows[0] ? { sameAsSourceId: known.rows[0].id } : {})],
+    `insert into sources (kind, external_id, name, meta, avatar_url)
+     values ('person', $1, $2, $3::jsonb, (select avatar_url from sources where id::text = $3::jsonb->>'sameAsSourceId'))
+     on conflict (kind, external_id) do update
+       set avatar_url = coalesce(sources.avatar_url, excluded.avatar_url),
+           meta = sources.meta || jsonb_strip_nulls(jsonb_build_object(
+             'aliasKeys', case when $3::jsonb ? 'aliasKeys'
+               then (select jsonb_agg(distinct k) from jsonb_array_elements(coalesce(sources.meta->'aliasKeys', '[]'::jsonb) || ($3::jsonb->'aliasKeys')) k) end,
+             'sameAsSourceId', coalesce(sources.meta->'sameAsSourceId', $3::jsonb->'sameAsSourceId')))`,
+    [key, name, JSON.stringify(meta)],
   );
   const { rows } = await q.query<{ id: string }>(`select id from sources where kind = 'person' and external_id = $1`, [key]);
   return rows[0]!.id;

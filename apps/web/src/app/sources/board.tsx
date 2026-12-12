@@ -8,7 +8,7 @@ import { Avatar, Empty } from "@/components/ui";
 import { ago, pct, tone } from "@/lib/format";
 import type { Mark, SourceRow } from "@/lib/sources";
 import { MuteSwitch, useGrown } from "./controls";
-import { KIND } from "./kinds";
+import { kindLabel } from "./kinds";
 
 
 /** A source needs this many resolved calls before its hit rate is ranked above the rest. */
@@ -128,7 +128,7 @@ export function Leaderboard({ rows, canMute = false }: { rows: SourceRow[]; canM
                   <span className="min-w-0 flex-1 leading-tight">
                     <span className="block truncate text-[13px] font-medium">{s.name}</span>
                     <span className="mt-0.5 block truncate text-[11px] text-faint">
-                      {KIND[s.kind] ?? s.kind}
+                      {kindLabel(s)}
                     </span>
                   </span>
                   <HitRing hits={s.hits ?? 0} resolved={s.resolved ?? 0} on={on} />
@@ -164,7 +164,7 @@ export function ActivityList({ title, note, rows, now, canMute = false }: { titl
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-[12.5px] font-medium">{s.name}</span>
                 <span className="num mt-0.5 block truncate text-[11px] text-faint">
-                  <span className="font-sans">{s.kind === "x_account" && s.handle ? `@${s.handle}` : (KIND[s.kind] ?? s.kind)}</span> · {s.calls} <span className="font-sans">{s.calls === 1 ? "call" : "calls"}</span> · {s.signals - s.calls}{" "}
+                  <span className="font-sans">{s.kind === "x_account" && s.handle ? `@${s.handle}` : kindLabel(s)}</span> · {s.calls} <span className="font-sans">{s.calls === 1 ? "call" : "calls"}</span> · {s.signals - s.calls}{" "}
                   <span className="font-sans">{s.signals - s.calls === 1 ? "take" : "takes"}</span>
                 </span>
               </span>

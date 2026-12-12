@@ -1,7 +1,7 @@
 import { linkFeedSource, upsertItem, upsertSource } from '../repo';
 import type { Ctx, Feed, IngestResult, TranscriptSegment } from '../types';
 import { titleKey } from './recap';
-import { backfillOf, fetchFeed, selectEntries, titlePattern } from './rss';
+import { backfillOf, fetchFeed, htmlToText, selectEntries, titlePattern } from './rss';
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; feed-reader/1.0)';
 /** A line of a transcript is closed at the end of a sentence once it is this long. */
@@ -145,6 +145,9 @@ export async function ingestPodcast(ctx: Ctx, feed: Feed): Promise<IngestResult>
     // Audio is never transcribed here: an episode without a published transcript is not read.
     const transcript = pickTranscript(entry.transcripts);
     if (!transcript) continue;
+    // The show notes: who the guest is, often who said what. The extractor reads them to name speakers.
+    const notes = entry['content:encoded'] ?? entry.content ?? '';
+    const description = (notes ? htmlToText(notes) : '') || entry.contentSnippet?.trim() || '';
     const result = await upsertItem(
       ctx.db,
       {
@@ -163,6 +166,7 @@ export async function ingestPodcast(ctx: Ctx, feed: Feed): Promise<IngestResult>
           transcriptUrl: transcript.url,
           transcriptType: transcript.type,
           titleKey: titleKey(title),
+          ...(description ? { description: description.slice(0, 8000) } : {}),
           ...(recapPattern?.test(title) ? { recap: true } : {}),
         },
         contentStatus: 'pending_transcript',

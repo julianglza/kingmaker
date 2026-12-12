@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb, getBudgetStatus, llmCost, migrate, setBudget, type Db } from '@app/core';
+import { draftCasts } from '../src/extract/cast';
 import { postImages, assignToPosts, dropFiller, extractPending, horizonFromLabel, type SincerityCheck } from '../src/extract/extract';
 import type { LlmRequest } from '../src/extract/llm';
 import type { ExtractedSignal } from '../src/extract/schema';
@@ -784,6 +785,99 @@ describe('pricing and marking', () => {
       { asset_text: 'ETH', speaker: 'Arthur 0x', person: 'Arthur0x', kind: 'person', linked: true },
       { asset_text: 'SOL', speaker: 'Arthur0x', person: 'Arthur0x', kind: 'person', linked: true },
     ]);
+  });
+
+  it('settles show speakers against the cast and the description, not the captions', async () => {
+    const show = await upsertSource(db, { kind: 'show', externalId: 'UCeasy', name: 'Easy | Not So Easy Money' });
+    await db.query(`update sources set meta = $2::jsonb where id = $1`, [
+      show,
+      JSON.stringify({ cast: [{ name: 'Easy', role: 'show', aliases: [], handle: null }, { name: 'Kix', role: 'host', aliases: [], handle: null }] }),
+    ]);
+    const feed = await db.query<{ id: string }>(`insert into feeds (kind, name, external_ref) values ('youtube', 'show', 'UCeasy') returning id`);
+    await upsertItem(
+      db,
+      {
+        platform: 'youtube',
+        externalId: 'v2',
+        feedId: feed.rows[0]!.id,
+        sourceId: show,
+        kind: 'episode',
+        title: 'Markets with a guest',
+        text: 'transcript',
+        publishedAt: clock,
+        raw: { description: 'My full interview with Kyle Soska!' },
+      },
+      clock,
+    );
+    llmSignals = [
+      { speaker: 'Kicks', asset: 'BTC' },
+      { speaker: 'Easy', asset: 'ETH' },
+      { speaker: 'Kyle Saska', asset: 'HYPE' },
+      { speaker: 'Somebody Heard', asset: 'SOL' },
+    ];
+    await extractPending(ctx);
+    const { rows } = await db.query<Record<string, unknown>>(
+      `select s.asset_text, p.name as person from signals s left join sources p on p.id = s.speaker_source_id order by s.asset_text`,
+    );
+    expect(rows).toEqual([
+      { asset_text: 'BTC', person: 'Kix' },
+      { asset_text: 'ETH', person: null },
+      { asset_text: 'HYPE', person: 'Kyle Soska' },
+      { asset_text: 'SOL', person: null },
+    ]);
+  });
+
+  it('drafts a show\'s cast once, from its episodes, and keeps one "show" voice', async () => {
+    const show = await upsertSource(db, { kind: 'show', externalId: 'UC1000x', name: '1000x' });
+    await upsertSource(db, { kind: 'show', externalId: 'UCempty', name: 'No episodes yet' });
+    const feed = await db.query<{ id: string }>(`insert into feeds (kind, name, external_ref) values ('youtube', 'show', 'UC1000x') returning id`);
+    await upsertItem(
+      db,
+      { platform: 'youtube', externalId: 'v3', feedId: feed.rows[0]!.id, sourceId: show, kind: 'episode', title: 'Fed Raises Rates', text: '', publishedAt: clock, raw: { description: 'Follow Avi: https://x.com/AviFelman' } },
+      clock,
+    );
+    const seen: string[] = [];
+    const call = async (req: LlmRequest) => {
+      seen.push(req.user);
+      return {
+        output: {
+          cast: [
+            { name: 'Avi Felman', role: 'show' as const, aliases: ['Avi', 'avi felman'], handle: '@AviFelman', evidence: 'follow line' },
+            { name: 'Jonah Van Bourg', role: 'show' as const, aliases: ['Jonah'], handle: null, evidence: 'description' },
+            { name: 'Avi Felman', role: 'host' as const, aliases: [], handle: null, evidence: 'repeat' },
+          ],
+        },
+        stopReason: 'end_turn',
+        usage: { inputTokens: 3000, outputTokens: 300 },
+      };
+    };
+    expect(await draftCasts(ctx, { limit: 5, call })).toMatchObject({ drafted: 1 });
+    expect(seen[0]).toContain('Follow Avi: x.com/AviFelman');
+    const { rows } = await db.query<{ cast: unknown; status: string }>(`select meta->'cast' as cast, meta->>'castStatus' as status from sources where id = $1`, [show]);
+    expect(rows[0]).toEqual({
+      status: 'draft',
+      cast: [
+        { name: 'Avi Felman', role: 'show', aliases: ['Avi'], handle: 'AviFelman' },
+        { name: 'Jonah Van Bourg', role: 'host', aliases: ['Jonah'], handle: null },
+      ],
+    });
+    // Drafted once: the next pass leaves it alone until a new draft is asked for.
+    expect(await draftCasts(ctx, { limit: 5, call })).toMatchObject({ drafted: 0 });
+    await db.query(`update sources set meta = meta || '{"castRedraft": true}'::jsonb where id = $1`, [show]);
+    expect(await draftCasts(ctx, { limit: 5, call })).toMatchObject({ drafted: 1 });
+  });
+
+  it('keeps a show\'s cast when its feed is read again', async () => {
+    const show = await upsertSource(db, { kind: 'show', externalId: 'UCkeep', name: 'Easy' });
+    await db.query(`update sources set meta = meta || '{"cast":[{"name":"Easy","role":"show","aliases":[],"handle":null}],"castStatus":"confirmed"}'::jsonb where id = $1`, [show]);
+    await upsertSource(db, { kind: 'show', externalId: 'UCkeep', name: 'Easy | Not So Easy Money' });
+    const { rows } = await db.query<{ status: string; name: string }>(`select meta->>'castStatus' as status, name from sources where id = $1`, [show]);
+    expect(rows[0]).toEqual({ status: 'confirmed', name: 'Easy | Not So Easy Money' });
+    // A placeholder account loses its mark once its profile arrives.
+    await upsertSource(db, { kind: 'x_account', externalId: '77', name: '77' }, { placeholder: true });
+    await upsertSource(db, { kind: 'x_account', externalId: '77', name: 'Real', handle: 'real', meta: { verified: false } });
+    const acct = await db.query<{ meta: Record<string, unknown> }>(`select meta from sources where external_id = '77'`);
+    expect(acct.rows[0]!.meta).toEqual({ verified: false });
   });
 
   it('converts labelled timeframes the model did not convert', async () => {

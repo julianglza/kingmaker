@@ -33,10 +33,20 @@ export interface FeedItem {
   against?: { symbol: string; image: string | null };
   assetId: string | null;
   assetImage: string | null;
+  /** Who the call is scored to: the account, trader or newsletter, or on a show the person who said it when known. */
   who: string;
   whoId: string;
-  context: string;
   avatar: string | null;
+  /** The byline in bold, with its picture. On a show it is always the show. */
+  from: { id: string; name: string; avatar: string | null };
+  /**
+   * Beside the byline: the handle, "Hyperliquid", "Newsletter". On a show, who said it: a host by
+   * name, a guest as "Kyle Soska, guest", and "Hosts" (or "Host" on a one-person show) when nobody
+   * can tell which voice it was.
+   */
+  context: string;
+  /** On a show, the person who said it, when known: their page holds their record. */
+  speaker: { id: string; name: string; avatar: string | null } | null;
   sourceKind: "x_account" | "publication" | "show" | "trader" | "person";
   /** Where the item was published: "x", "youtube", "hyperliquid", "rss"… */
   platform?: string;

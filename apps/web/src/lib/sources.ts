@@ -23,6 +23,8 @@ export interface SourceRow {
   handle: string | null;
   avatar: string | null;
   muted: boolean;
+  /** A person a show's cast lists as one of its hosts. */
+  host: boolean;
   signals: number;
   calls: number;
   open: number;
@@ -44,6 +46,7 @@ interface RawSource {
   handle: string | null;
   avatar_url: string | null;
   muted: boolean;
+  host: boolean;
   signals: number;
   calls: number;
   open: number;
@@ -56,6 +59,15 @@ interface RawSource {
 }
 
 /**
+ * True for a person some show's cast lists as a host (sources.meta.cast; names compared as the
+ * worker keys people: lowercase letters and digits).
+ */
+const HOSTS = (alias: string) => `(${alias}.kind = 'person' and exists (
+  select 1 from sources sh
+   cross join lateral jsonb_array_elements(case when jsonb_typeof(sh.meta->'cast') = 'array' then sh.meta->'cast' else '[]'::jsonb end) c
+   where sh.kind = 'show' and c->>'role' in ('host', 'show') and lower(regexp_replace(c->>'name', '[^a-zA-Z0-9]', '', 'g')) = ${alias}.external_id))`;
+
+/**
  * Every source with its activity. A call made by a guest counts for the guest, not the show.
  * Performance columns are computed only for sources that are not X accounts: those are never
  * scored, so the numbers are not even read for them.
@@ -66,7 +78,7 @@ async function sourceRows(id?: string): Promise<RawSource[]> {
        select coalesce(s.speaker_source_id, s.source_id) as who, s.type, s.outcome, s.return_pct, s.called_at
          from signals s where s.status = 'active'
      )
-     select src.id, src.kind, src.name, src.handle, src.avatar_url, src.muted,
+     select src.id, src.kind, src.name, src.handle, src.avatar_url, src.muted, ${HOSTS("src")} as host,
             count(t.who)::int as signals,
             count(*) filter (where t.type = 'call')::int as calls,
             count(*) filter (where t.outcome in ('open', 'waiting'))::int as open,
@@ -117,6 +129,7 @@ function shape(r: RawSource, record: Mark[]): SourceRow {
     handle: r.handle,
     avatar: r.avatar_url,
     muted: r.muted,
+    host: r.host,
     signals: r.signals,
     calls: r.calls,
     open: r.open,
@@ -157,6 +170,8 @@ export interface ManagedAccount {
   handle: string | null;
   avatar: string | null;
   muted: boolean;
+  /** A person a show's cast lists as one of its hosts. */
+  host: boolean;
   /** Posts, episodes or trades stored from it. */
   items: number;
   signals: number;
@@ -353,6 +368,7 @@ interface RawAccount {
   handle: string | null;
   avatar_url: string | null;
   muted: boolean;
+  host: boolean;
   items: number;
   signals: number;
   calls: number;
@@ -370,7 +386,7 @@ const ACCOUNT_STATS = `
            from signals where status = 'active' group by 1
        ),
        accounts as (
-         select src.id, src.kind, src.name, src.handle, src.avatar_url, src.muted,
+         select src.id, src.kind, src.name, src.handle, src.avatar_url, src.muted, ${HOSTS("src")} as host,
                 coalesce(i.items, 0) as items, coalesce(g.signals, 0) as signals, coalesce(g.calls, 0) as calls, i.last_item_at
            from sources src
            left join item_counts i on i.source_id = src.id
@@ -385,6 +401,7 @@ function account(a: RawAccount): ManagedAccount {
     handle: a.handle,
     avatar: a.avatar_url,
     muted: a.muted,
+    host: a.host,
     items: a.items,
     signals: a.signals,
     calls: a.calls,
@@ -616,4 +633,104 @@ export async function setBudgetLimits(provider: string, daily: number, monthly: 
     [provider, Math.round(daily * 10_000) / 10_000, Math.round(monthly * 10_000) / 10_000],
   );
   return res.rows.length > 0;
+}
+
+// ── A show's cast ────────────────────────────────────────────────────────────
+
+/**
+ * Who is on a show, as the reader of its episodes uses it to name speakers (the worker's
+ * extract/speakers.ts reads the same shape from sources.meta.cast).
+ * - show: the person whose show it is; their calls are the show's own.
+ * - host: a host or co-host, scored on their own record.
+ * - guest: a recurring guest, scored on their own record.
+ */
+export type CastRole = "show" | "host" | "guest";
+
+export interface CastMember {
+  name: string;
+  role: CastRole;
+  aliases: string[];
+  handle: string | null;
+}
+
+export interface ShowCast {
+  cast: CastMember[];
+  /** "draft" until someone saves it; null while it has not been drafted. */
+  status: "draft" | "confirmed" | null;
+  draftedAt: string | null;
+  /** Asked for again: the worker drafts it on its next pass. */
+  redraft: boolean;
+  /** Where the draft found each name. */
+  evidence: Record<string, string>;
+}
+
+const CAST_ROLES: CastRole[] = ["show", "host", "guest"];
+
+/** A cast as typed in the editor: trimmed, one entry per name, at most one "show". */
+export function cleanCast(input: unknown): CastMember[] | null {
+  if (!Array.isArray(input) || input.length > 30) return null;
+  const seen = new Set<string>();
+  let shown = false;
+  const out: CastMember[] = [];
+  for (const m of input) {
+    if (!m || typeof m !== "object") return null;
+    const r = m as Record<string, unknown>;
+    const name = typeof r.name === "string" ? r.name.trim().slice(0, 60) : "";
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    let role: CastRole = CAST_ROLES.includes(r.role as CastRole) ? (r.role as CastRole) : "host";
+    if (role === "show" && shown) role = "host";
+    if (role === "show") shown = true;
+    const aliases = Array.isArray(r.aliases)
+      ? [...new Set(r.aliases.filter((a): a is string => typeof a === "string").map((a) => a.trim().slice(0, 60)).filter((a) => a && a.toLowerCase() !== name.toLowerCase()))].slice(0, 12)
+      : [];
+    const handle = typeof r.handle === "string" ? r.handle.trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//, "").slice(0, 15) : "";
+    out.push({ name, role, aliases, handle: /^[A-Za-z0-9_]{1,15}$/.test(handle) ? handle : null });
+  }
+  return out;
+}
+
+export async function showCast(id: string): Promise<ShowCast | null> {
+  if (!isUuid(id)) return null;
+  const { rows } = await (await getDb()).query<{ meta: Record<string, unknown> }>(`select meta from sources where id = $1 and kind = 'show'`, [id]);
+  const meta = rows[0]?.meta;
+  if (!meta) return null;
+  return {
+    cast: cleanCast(meta.cast) ?? [],
+    status: meta.castStatus === "draft" || meta.castStatus === "confirmed" ? meta.castStatus : null,
+    draftedAt: typeof meta.castDraftedAt === "string" ? meta.castDraftedAt : null,
+    redraft: meta.castRedraft === true,
+    evidence: meta.castEvidence && typeof meta.castEvidence === "object" ? (meta.castEvidence as Record<string, string>) : {},
+  };
+}
+
+/** Save the cast as checked: from here on the reader of the show's episodes uses it as written. */
+export async function saveCast(id: string, cast: CastMember[]): Promise<boolean> {
+  if (!isUuid(id)) return false;
+  const res = await (await getDb()).query<{ id: string }>(
+    `update sources set meta = (meta - 'castRedraft') || $2::jsonb, updated_at = now() where id = $1 and kind = 'show' returning id`,
+    [id, JSON.stringify({ cast, castStatus: "confirmed" })],
+  );
+  return res.rows.length > 0;
+}
+
+/** Ask the worker for a new draft on its next pass. The cast in place is used until it arrives. */
+export async function askForCastDraft(id: string): Promise<boolean> {
+  if (!isUuid(id)) return false;
+  const res = await (await getDb()).query<{ id: string }>(
+    `update sources set meta = meta || '{"castRedraft": true}'::jsonb, updated_at = now() where id = $1 and kind = 'show' returning id`,
+    [id],
+  );
+  return res.rows.length > 0;
+}
+
+/** The shows a person was heard on, most heard first. */
+export async function heardOn(id: string): Promise<{ id: string; name: string }[]> {
+  if (!isUuid(id)) return [];
+  return query<{ id: string; name: string }>(
+    `select sh.id, sh.name from signals s join sources sh on sh.id = s.source_id
+      where s.speaker_source_id = $1 and s.status = 'active'
+      group by sh.id, sh.name order by count(*) desc, sh.name`,
+    [id],
+  );
 }
