@@ -574,21 +574,25 @@ describe('extraction', () => {
     ]);
   });
 
-  it('records when the horizon is the model\'s estimate and not the author\'s timeframe', async () => {
+  it('judges a call over the author\'s timeframe, and over a week when they gave none', async () => {
     await addPost('1', 'SOL is my core holding');
     await addPost('2', 'Long SOL by Friday');
     await addPost('3', 'Long SOL');
+    await addPost('4', 'Long SOL, swing');
+    await addPost('5', 'Long SOL, my long-term bag');
     llmSignals = [
-      { post: 1, timeframe: null, horizon_days: 180 },
+      { post: 1, timeframe: 'core holding', horizon_days: 365 },
       { post: 2, asset: 'ETH', timeframe: 'by Friday', horizon_days: 2 },
       { post: 3, asset: 'BTC', timeframe: null, horizon_days: null },
+      // A number with no timeframe of the author's is a guess, and is not used.
+      { post: 4, asset: 'HYPE', timeframe: null, horizon_days: 30, position: 'open', size: 'large' },
+      { post: 5, asset: 'ZEC', timeframe: 'long-term bag', horizon_days: null },
     ];
     await extractPending(ctx);
-    const { rows } = await db.query<{ days: number; inferred: boolean }>(
-      `select s.horizon_seconds / 86400 as days, (s.asset_hint->>'horizonInferred')::boolean as inferred
-         from signals s join items i on i.id = s.item_id order by i.external_id`,
+    const { rows } = await db.query<{ days: number }>(
+      `select s.horizon_seconds / 86400 as days from signals s join items i on i.id = s.item_id order by i.external_id`,
     );
-    expect(rows).toEqual([{ days: 180, inferred: true }, { days: 2, inferred: false }, { days: 7, inferred: false }]);
+    expect(rows.map((r) => Number(r.days))).toEqual([365, 2, 7, 7, 365]);
   });
 
   it('makes no LLM call while the database is missing the headline column', async () => {
@@ -666,7 +670,7 @@ describe('pricing and marking', () => {
   it('marks calls at each horizon and resolves hit or miss at their own horizon', async () => {
     await addPost('1', 'long SOL', { publishedAt: clock });
     await addPost('2', 'short SOL', { publishedAt: clock });
-    llmSignals = [{ post: 1, direction: 'long', horizon_days: 1 }, { post: 2, direction: 'short', horizon_days: 1 }];
+    llmSignals = [{ post: 1, direction: 'long', timeframe: 'by tomorrow', horizon_days: 1 }, { post: 2, direction: 'short', timeframe: 'by tomorrow', horizon_days: 1 }];
     await extractPending(ctx);
     await priceSignals(ctx);
 
@@ -693,7 +697,7 @@ describe('pricing and marking', () => {
 
   it('holds a conditional entry until price reaches the level, then scores it from that level', async () => {
     await addPost('1', 'I would buy SOL at 80');
-    llmSignals = [{ entry_type: 'conditional', entry: 80, horizon_days: 2 }];
+    llmSignals = [{ entry_type: 'conditional', entry: 80, timeframe: 'two days', horizon_days: 2 }];
     await extractPending(ctx);
     await priceSignals(ctx);
     let row = (await db.query<Record<string, unknown>>('select outcome, entry_price from signals')).rows[0]!;
@@ -741,7 +745,7 @@ describe('pricing and marking', () => {
 
   it('lets a stated stop or target decide the call when price reached it first', async () => {
     await addPost('1', 'long SOL, stop 90, target 130');
-    llmSignals = [{ stop: 90, target: 130, horizon_days: 2 }];
+    llmSignals = [{ stop: 90, target: 130, timeframe: 'two days', horizon_days: 2 }];
     await extractPending(ctx);
     await priceSignals(ctx);
     const t0 = clock.getTime();
@@ -885,6 +889,9 @@ describe('pricing and marking', () => {
     expect(horizonFromLabel('next few months')).toBe(30);
     expect(horizonFromLabel('this cycle')).toBe(365);
     expect(horizonFromLabel('soon')).toBeNull();
+    expect(horizonFromLabel('core holding')).toBe(365);
+    expect(horizonFromLabel('a quick scalp')).toBe(1);
+    expect(horizonFromLabel('hold until Friday')).toBe(1);
     await addPost('1', 'long SOL for 1 to 2 years');
     llmSignals = [{ timeframe: '1 to 2 years', horizon_days: null }];
     await extractPending(ctx);

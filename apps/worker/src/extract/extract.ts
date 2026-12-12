@@ -21,8 +21,8 @@ export const CHECK_MAX_TOKENS = 8000;
 const CHECK_EFFORT = 'high' as const;
 const LONG_TEXT_CHARS = 6000;
 const MAX_ATTEMPTS = 3;
-const DEFAULT_HORIZON_DAYS = 7;
-const HOLDING_HORIZON_DAYS = 180;
+/** A call with no timeframe of the author's is judged over a week, the same window for everyone. */
+export const DEFAULT_HORIZON_DAYS = 7;
 
 /** What the prompt needs to know about an item. The eval harness renders fixtures through this too. */
 export interface RenderItem {
@@ -311,7 +311,8 @@ export function horizonFromLabel(label: string | null): number | null {
   const amount = numbers.length > 0 ? numbers.reduce((a, b) => a + b, 0) / numbers.length : 1;
   const unit = /year|yr/.test(text) ? 365 : /quarter/.test(text) ? 91 : /month/.test(text) ? 30 : /week/.test(text) ? 7 : /day/.test(text) ? 1 : /hour|hr/.test(text) ? 1 / 24 : null;
   if (unit !== null) return amount * unit;
-  if (/cycle|long[- ]term/.test(text)) return 365;
+  if (/cycle|long[- ]term|core|holding|\bbag\b/.test(text)) return 365;
+  if (/scalp|intraday|day ?trade/.test(text)) return 1;
   return null;
 }
 
@@ -561,13 +562,11 @@ async function saveSignals(
   const repeated = repeatedCalls(rows.map((r) => ({ ticker: r.asset, pairWith: r.s.pair_with, seen: r.earlierId !== null })));
   for (const [index, { s, asset, isCall, speakerId, earlierId, calledAt, estimated }] of rows.entries()) {
     if (isCall) calls++;
-    const horizonDays =
-      positive(s.horizon_days) ??
-      horizonFromLabel(s.timeframe) ??
-      // No timeframe and no estimate from the model. A large position the author is sitting in is a
-      // holding, and judging it after a week would be wrong; anything else gets the short default.
-      (isCall ? (s.position === 'open' && s.size === 'large' ? HOLDING_HORIZON_DAYS : DEFAULT_HORIZON_DAYS) : null);
     const timeframe = s.timeframe?.trim() || null;
+    // Judged over the author's own timeframe ("by Friday", "a long-term hold"), converted to days.
+    // With none stated, a call gets the same week as everyone else: a window guessed from how a
+    // trade is described would differ from author to author and make records incomparable.
+    const horizonDays = (timeframe ? (positive(s.horizon_days) ?? horizonFromLabel(timeframe)) : null) ?? (isCall ? DEFAULT_HORIZON_DAYS : null);
     if (repeated[index] && earlierId) {
       // The first one stands, with its entry price, and takes any target or stop the repeat adds.
       await q.query(
@@ -604,8 +603,6 @@ async function saveSignals(
           // against short the other: its ticker, uppercase, no "$". null for everything else. Set on
           // both legs or on neither (linkPairs), and both legs are in this same item.
           pairWith: s.pair_with,
-          // The model estimates a horizon when the author gave no timeframe; this marks those.
-          horizonInferred: isCall && !timeframe && positive(s.horizon_days) !== null,
           // What importance was worked out from, so the mapping can be changed without reading the posts again.
           facts: { position: s.position, size: s.size, reversal: s.reversal, reasoning: s.reasoning, callsInPost },
         }),

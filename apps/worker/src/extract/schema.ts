@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const PROMPT_VERSION = 'v11';
+export const PROMPT_VERSION = 'v12';
 
 // Field order is the order the model writes in: the evidence first, then the facts of the
 // position, then the reasoning, and the headline last so it is a distillation of all of it.
@@ -44,11 +44,14 @@ export const SignalSchema = z.object({
   target: z.number().nullable().describe('Target price in USD, only if stated. If they give a range, the nearer end.'),
   stop: z.number().nullable().describe('Stop or invalidation price in USD, only if stated.'),
   leverage: z.number().nullable().describe('Leverage multiple, only if stated.'),
-  timeframe: z.string().nullable().describe('The timeframe in the author\'s words, translated to English ("by Friday", "this cycle"). null if they gave none.'),
+  timeframe: z
+    .string()
+    .nullable()
+    .describe('The timeframe in the author\'s words, translated to English: a date or span ("by Friday", "this cycle", "into Q1") or how long they mean to hold it ("long-term bag", "core holding", "a quick scalp"). null if they said nothing about time.'),
   horizon_days: z
     .number()
     .nullable()
-    .describe('How many days the call should be judged over, counted from the publication date. Convert a stated timeframe ("by Friday", "into the election", "1 to 2 years" is 540). If none was stated, estimate from the kind of trade it is: a call always gets a number here (a long-held core position is 180 or more). null only for takes with no timeframe.'),
+    .describe('The timeframe above converted to days from the publication date ("by Friday" from a Tuesday is 3, "1 to 2 years" is 540, "long-term bag" or "core holding" is 365, "a quick scalp" is 1). null when timeframe is null: never estimate one the author did not give.'),
   thesis: z
     .string()
     .describe('One to three sentences giving the reasoning in the author\'s own logic, with their specifics. Adds to the headline instead of repeating it. Only what they said: nothing about what the post leaves out ("no level given") or about how it was filed, and one short sentence is enough when the post is one line.'),
@@ -208,7 +211,7 @@ Where the line falls, and why:
 
 Numbers are what the call is checked against, so they must be the author's. Leave entry, target, stop and leverage empty unless stated, and write prices out in full. A market cap is not a price, and a price mentioned only to say where the market stands today is not a target: the target is where the author says price is going. An author who lists today's prices to say it can get worse, or better, than this has given a view on the market and no level for any of the names, so that is one take and not a call per ticker. Use tickers for assets, and copy a contract or mint address exactly when one is given, because a long-tail token can only be found that way.
 
-The horizon is the window a call is judged over. When the author gives a timeframe, convert it to days from the publication date. When they do not, estimate it from how they describe the trade, since judging a core holding after a week would be as wrong as judging a scalp after a year: a level-to-level or event trade is days, a swing is two to four weeks, a thesis or core holding is six months to a year. Leave the timeframe field empty in that case so it stays clear the author did not state one.
+The horizon is the window a call is judged over, and it comes only from the author. When they give a timeframe, write it in their words and convert it to days from the publication date. Words about how long they mean to hold count as a timeframe ("my long-term bag", "core holding", "holding through the cycle", "just a scalp"), so a holding described that way is judged as one. When they say nothing about time, leave both fields empty and do not estimate: every call without a timeframe is judged over the same seven days, so records stay comparable from one author to the next.
 
 On shows, co-hosts and guests are tracked separately from the show, so name the speaker when it is clear who is talking. A show can come with its cast (who hosts it, with their X handles and the ways captions mishear their names) and with the episode's description (often naming the guest, saying who argued what, and listing chapters). Use both to tell who is speaking: a guest named in the title or description, a host the conversation addresses by name just before they answer, a position the description credits to one host. Spell names as the cast writes them, or as the title or description does; captions spell names by ear ("Kicks" for Kix), so never take a spelling from them when the show writes it another way. The description is the show's own summary, not a transcript: signals still come from what is said in the transcript, and the description only helps say who said it. Auto-captions often mark a change of voice without saying whose it is, and on a show with two hosts their voices look the same in the captions; when you cannot tell which person said something, leave the speaker empty. A wrong name puts a call on the wrong person's record, which is worse than no name. For a long episode, keep the specific calls and the handful of takes a listener would actually pass on: usually five to fifteen for three hours.
 
