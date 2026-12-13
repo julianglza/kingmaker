@@ -65,7 +65,7 @@ export function AccountMenu({ me }: { me: ViewerSummary }) {
 
   if (me.kind === "guest") {
     return (
-      <button onClick={() => openSignIn()} className="tap mx-2.5 mb-1 flex h-9 items-center gap-3 rounded-lg px-2.5 text-[13.5px] font-medium text-fg hover:bg-raised">
+      <button onClick={() => openSignIn()} className="tap mx-2.5 mb-1.5 flex h-9 items-center gap-3 rounded-lg bg-fg px-2.5 text-[13.5px] font-medium text-bg hover:opacity-90">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden>
           <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l4-4-4-4M14 12H4" />
         </svg>
@@ -217,14 +217,17 @@ export function AccountLayer({ me, google }: { me: ViewerSummary; google: boolea
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const failed = params.get("signin") === "failed";
+  const note = params.get("signin");
+  const guest = me.kind === "guest";
 
   useEffect(() => {
-    if (!failed) return;
-    // Drop the marker from the address, then offer to try again.
+    if (note !== "failed" && note !== "wallet") return;
+    // Drop the marker from the address, then offer to try again, or (arriving from a wallet app's
+    // link) open straight on the list of wallets.
     router.replace(pathname);
-    setTimeout(() => openSignIn("That sign-in didn't finish. Try again."), 300);
-  }, [failed, pathname, router]);
+    if (note === "failed") setTimeout(() => openSignIn("That sign-in didn't finish. Try again."), 300);
+    else if (guest) setTimeout(() => openSignIn(undefined, "wallets"), 300);
+  }, [note, guest, pathname, router]);
 
   if (me.kind === "local") return null;
   return (

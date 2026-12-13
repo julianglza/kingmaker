@@ -690,6 +690,16 @@ html[data-nav="collapsed"] .sidebar .nav-group {
   }
 }
 
+/* iPhones zoom the page into any field whose text is under 16px, and leave it zoomed. On touch
+   screens every field is drawn at 16px, so the page stays where it was. */
+@media (hover: none) and (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 /* A field drawn inside a frame (an input with a button or prefix beside it) shows focus on the
    frame, not as a second ring inside it. */
 .field-frame:focus-within {

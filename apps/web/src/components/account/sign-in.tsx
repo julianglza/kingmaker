@@ -4,7 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mark } from "@/components/nav";
+import type { Chain } from "@/lib/identity";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { ChainGlyph } from "./chain-glyph";
 import { onOpenSignIn } from "./open";
 import { loadFresh } from "./session";
 import { AutoHeight, Sheet } from "./sheet";
@@ -34,28 +36,59 @@ const saveLast = (value: string) => {
   }
 };
 
+const NETWORK: Record<Chain, string> = { solana: "Solana", ethereum: "Ethereum" };
+
+/** The chain picked last for a wallet that offers both, so the next visit starts on it. */
+const LAST_CHAIN = "kingmaker.signin.chain.";
+const readChain = (name: string): Chain | null => {
+  try {
+    const value = localStorage.getItem(LAST_CHAIN + name);
+    return value === "solana" || value === "ethereum" ? value : null;
+  } catch {
+    return null;
+  }
+};
+const saveChain = (name: string, chain: Chain) => {
+  try {
+    localStorage.setItem(LAST_CHAIN + name, chain);
+  } catch {
+    // storage unavailable
+  }
+};
+
 interface WalletGroup {
   name: string;
   icon: string | null;
-  /** The chains this wallet can sign in on here, Solana first. */
+  /** The chains this wallet can sign in on here, the wallet's own chain first. */
   options: FoundWallet[];
 }
 
+/** Wallets that began on Solana. Any other wallet that offers both chains is an Ethereum wallet first. */
+const SOLANA_FIRST = /phantom|solflare|backpack|glow|jupiter|nightly/i;
+
 /**
- * One row per wallet. A wallet that works on both chains (Phantom, MetaMask) is listed once and signs
- * in on Solana; an Ethereum-only wallet (Rabby) signs in on Ethereum. People don't choose a chain.
+ * One row per wallet. A wallet that works on both chains is listed once and starts on its own
+ * chain: Phantom on Solana, MetaMask on Ethereum, where the Solana account it now also carries is
+ * usually new and empty. The row lets the person switch chains before signing.
  */
 function groupWallets(found: FoundWallet[]): WalletGroup[] {
   const byName = new Map<string, WalletGroup>();
   for (const w of found) {
     const g = byName.get(w.name) ?? { name: w.name, icon: w.icon, options: [] };
     g.icon ??= w.icon;
-    g.options.push(w);
+    // A wallet announced twice on one chain (two extensions with a name) keeps its first entry.
+    if (!g.options.some((o) => o.chain === w.chain)) g.options.push(w);
     byName.set(w.name, g);
   }
-  for (const g of byName.values()) g.options.sort((a, b) => (a.chain === b.chain ? 0 : a.chain === "solana" ? -1 : 1));
+  for (const g of byName.values()) {
+    const home: Chain = SOLANA_FIRST.test(g.name) ? "solana" : "ethereum";
+    g.options.sort((a, b) => (a.chain === b.chain ? 0 : a.chain === home ? -1 : 1));
+  }
   return [...byName.values()];
 }
+
+/** Browsers built into wallet apps. Google refuses to sign people in from embedded browsers. */
+const WALLET_BROWSER = /Phantom|Solflare|MetaMaskMobile|CoinbaseWallet|Trust|Rainbow|OKApp|Backpack|BitKeep|Bitget/i;
 
 function BackButton({ onClick }: { onClick: () => void }) {
   return (
@@ -133,14 +166,18 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
   const [wallets, setWallets] = useState<FoundWallet[]>([]);
   const [resendIn, setResendIn] = useState(0);
   const [mobile, setMobile] = useState(false);
+  const [walletBrowser, setWalletBrowser] = useState(false);
+  // The chain chosen in this sheet for a wallet that offers both.
+  const [picked, setPicked] = useState<Record<string, Chain>>({});
+  const [codeFocused, setCodeFocused] = useState(false);
   const pathname = usePathname();
   const codeInput = useRef<HTMLInputElement>(null);
 
   useEffect(
     () =>
-      onOpenSignIn((why) => {
+      onOpenSignIn((why, start) => {
         setReason(why ?? null);
-        setStep({ kind: "choose" });
+        setStep({ kind: start });
         setError(null);
         setBusy(null);
         setLast(readLast());
@@ -152,6 +189,7 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
   useEffect(() => {
     if (!open) return;
     setMobile(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+    setWalletBrowser(WALLET_BROWSER.test(navigator.userAgent));
     return watchWallets(setWallets);
   }, [open]);
 
@@ -218,7 +256,8 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
       setBusy(null);
       setCode("");
       setError(friendlyAuthError(err.message, "verify"));
-      codeInput.current?.focus();
+      // After the boxes have been drawn empty again, so the next digit lands in the first one.
+      requestAnimationFrame(() => codeInput.current?.focus());
       return;
     }
     finish("email");
@@ -254,7 +293,11 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
         if (attempt.current !== id) return;
         await signIn(true);
       }
+      saveChain(wallet.name, wallet.chain);
+      // Approved after the person pressed Cancel or closed the sheet: they are signed in all the
+      // same, so the page loads as them rather than staying as it was.
       if (attempt.current === id) finish(`wallet:${wallet.name}`);
+      else loadFresh();
     } catch (err) {
       if (attempt.current !== id) return;
       setBusy(null);
@@ -265,6 +308,13 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
   }
 
   const groups = groupWallets(wallets);
+  /** The chain a wallet's row signs in on: picked here, else the one used last, else the wallet's own. */
+  const chosen = (g: WalletGroup): FoundWallet => {
+    const chain = picked[g.name] ?? readChain(g.name);
+    return g.options.find((o) => o.chain === chain) ?? g.options[0]!;
+  };
+  // Inside a wallet app's browser Google answers with an error page, so it is not offered there.
+  const showGoogle = withGoogle && !(mobile && (walletBrowser || wallets.length > 0));
   const walletIcons = groups.filter((g) => g.icon).slice(0, 3);
   const lastTag = <span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[10.5px] font-medium text-accent">Last used</span>;
 
@@ -280,7 +330,7 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
               <h2 className="mt-5 text-[19px] font-semibold tracking-[-0.02em]">Sign in to Kingmaker</h2>
               <p className="mt-1 text-[13.5px] leading-[1.5] text-muted">{reason ?? "Your home, watchlist, wallet and alerts, on every device."}</p>
 
-              {withGoogle ? (
+              {showGoogle ? (
                 <button onClick={google} disabled={busy !== null} className="tap relative mt-6 flex h-10 w-full items-center justify-center gap-2.5 rounded-[10px] bg-fg text-[13.5px] font-medium text-bg hover:opacity-90 disabled:opacity-60">
                   {busy === "google" ? <Spinner /> : <GoogleLogo />}
                   Continue with Google
@@ -295,7 +345,7 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
                 }}
                 disabled={busy !== null}
                 className={`tap relative flex h-10 w-full items-center justify-center gap-2.5 rounded-[10px] text-[13.5px] font-medium disabled:opacity-60 ${
-                  withGoogle ? "mt-2.5 border border-line hover:border-line-strong hover:bg-raised/50" : "mt-6 bg-fg text-bg hover:opacity-90"
+                  showGoogle ? "mt-2.5 border border-line hover:border-line-strong hover:bg-raised/50" : "mt-6 bg-fg text-bg hover:opacity-90"
                 }`}
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
@@ -310,7 +360,7 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
                   ) : (
                     walletIcons.map((g, i) => (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img key={g.name} src={g.icon!} alt="" width={18} height={18} className={`rounded-[5px] ring-2 ${withGoogle ? "ring-surface" : "ring-fg"} ${i > 0 ? "-ml-1.5" : ""}`} />
+                      <img key={g.name} src={g.icon!} alt="" width={18} height={18} className={`rounded-[5px] ring-2 ${showGoogle ? "ring-surface" : "ring-fg"} ${i > 0 ? "-ml-1.5" : ""}`} />
                     ))
                   )}
                 </span>
@@ -379,18 +429,46 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
 
               {groups.length > 0 ? (
                 <ul className="-mx-2 mt-5">
-                  {groups.map((g, i) => (
-                    <li key={g.name} className="stagger" style={{ "--i": i } as React.CSSProperties}>
-                      <button onClick={() => connect(g.options[0]!)} className="tap press-row flex h-12 w-full items-center gap-3 rounded-[10px] px-2 text-left hover:bg-raised">
-                        <WalletIcon wallet={g} size={26} />
-                        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{g.name}</span>
-                        {last === `wallet:${g.name}` ? lastTag : null}
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-faint" aria-hidden>
-                          <path d="M6 3.5L10.5 8 6 12.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </button>
-                    </li>
-                  ))}
+                  {groups.map((g, i) => {
+                    const pick = chosen(g);
+                    const both = g.options.length > 1;
+                    return (
+                      <li key={g.name} className="stagger flex items-center gap-1" style={{ "--i": i } as React.CSSProperties}>
+                        <button onClick={() => connect(pick)} className="tap press-row flex h-12 min-w-0 flex-1 items-center gap-3 rounded-[10px] px-2 text-left hover:bg-raised">
+                          <WalletIcon wallet={g} size={26} />
+                          <span className="min-w-0 flex-1 leading-tight">
+                            <span className="block truncate text-[13.5px] font-medium">{g.name}</span>
+                            {both ? <span className="block truncate text-[11.5px] text-faint">on {NETWORK[pick.chain]}</span> : null}
+                          </span>
+                          {last === `wallet:${g.name}` ? lastTag : null}
+                          {both ? null : (
+                            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-faint" aria-hidden>
+                              <path d="M6 3.5L10.5 8 6 12.5" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          )}
+                        </button>
+                        {both ? (
+                          // A wallet with an account on each chain: which one to sign in with.
+                          <span role="radiogroup" aria-label={`${g.name} network`} className="mr-1 flex shrink-0 rounded-[9px] border border-line p-0.5">
+                            {g.options.map((o) => (
+                              <button
+                                key={o.chain}
+                                type="button"
+                                role="radio"
+                                aria-checked={pick.chain === o.chain}
+                                aria-label={NETWORK[o.chain]}
+                                title={NETWORK[o.chain]}
+                                onClick={() => setPicked((p) => ({ ...p, [g.name]: o.chain }))}
+                                className={`tap grid h-7 w-8 place-items-center rounded-[7px] transition-[background-color,opacity] duration-200 ${pick.chain === o.chain ? "bg-raised" : "opacity-40 hover:opacity-80"}`}
+                              >
+                                <ChainGlyph chain={o.chain} size={13} />
+                              </button>
+                            ))}
+                          </span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : mobile ? (
                 <div className="mt-5">
@@ -439,7 +517,11 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={CODE_LENGTH}
-                  disabled={busy === "verify"}
+                  // Read-only, not disabled, while the code is checked: a disabled field drops the
+                  // cursor, and after a wrong code the next digit would go nowhere.
+                  readOnly={busy === "verify"}
+                  onFocus={() => setCodeFocused(true)}
+                  onBlur={() => setCodeFocused(false)}
                   onChange={(e) => {
                     const v = e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH);
                     setCode(v);
@@ -452,7 +534,7 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
                 <span className="grid gap-2" style={{ gridTemplateColumns: `repeat(${CODE_LENGTH}, minmax(0, 1fr))` }} aria-hidden>
                   {Array.from({ length: CODE_LENGTH }, (_, i) => {
                     const ch = code[i];
-                    const caret = i === code.length && busy !== "verify";
+                    const caret = codeFocused && i === code.length && busy !== "verify";
                     return (
                       <span
                         key={i}

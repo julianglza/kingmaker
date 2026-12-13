@@ -19,6 +19,15 @@ export function SignInCard({ title, body }: { title: string; body: string }) {
   );
 }
 
+/** Sign in, for the phone's title bar: there the sidebar that carries it on wider screens is not shown. */
+export function SignInButton() {
+  return (
+    <button onClick={() => openSignIn()} className="tap h-8 rounded-lg bg-fg px-3.5 text-[13px] font-medium text-bg hover:opacity-90">
+      Sign in
+    </button>
+  );
+}
+
 export function WaitlistCard() {
   return (
     <div className="panel settle mx-auto mt-10 flex max-w-[420px] flex-col items-center px-8 py-10 text-center">

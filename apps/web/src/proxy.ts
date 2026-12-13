@@ -66,8 +66,9 @@ export async function proxy(request: NextRequest) {
   }
   const to = request.nextUrl.clone();
   to.pathname = "/waitlist";
-  // Only the note that a sign-in did not finish travels along.
-  to.search = request.nextUrl.searchParams.get("signin") === "failed" ? "?signin=failed" : "";
+  // Only the sign-in notes travel along: one did not finish, or a wallet app opened the page to sign in.
+  const note = request.nextUrl.searchParams.get("signin");
+  to.search = note === "failed" || note === "wallet" ? `?signin=${note}` : "";
   const redirect = NextResponse.redirect(to);
   // A renewed session still has to reach the browser.
   for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);

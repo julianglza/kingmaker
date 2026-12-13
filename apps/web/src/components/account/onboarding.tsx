@@ -51,8 +51,13 @@ export function Onboarding({ me }: { me: ViewerSummary }) {
       setStage("waitlist");
       return;
     }
+    leave();
+  }
+
+  /** Close the sheet, and only once it has slid away show the page as it is now. */
+  function leave() {
     setOpen(false);
-    router.refresh();
+    setTimeout(() => router.refresh(), 280);
   }
 
   const ready = name.trim().length > 0 && handle.length >= 3 && check.kind !== "bad" && check.kind !== "checking" && !busy;
@@ -94,10 +99,7 @@ export function Onboarding({ me }: { me: ViewerSummary }) {
                 Kingmaker lets people in a few at a time. Look around meanwhile; your layout, watchlist and alerts start saving once you&apos;re in.
               </p>
               <button
-                onClick={() => {
-                  setOpen(false);
-                  router.refresh();
-                }}
+                onClick={leave}
                 className="tap mt-6 h-9 rounded-lg bg-fg px-5 text-[13px] font-medium text-bg hover:opacity-90"
               >
                 Look around

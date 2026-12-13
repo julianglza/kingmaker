@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
+import { SignInButton } from "@/components/account/gate";
 import { AccountLayer, AccountMenu, PreviewBar } from "@/components/account/menu";
 import { Mark, Nav } from "@/components/nav";
 import { signInOptions } from "@/lib/supabase/options";
@@ -29,6 +30,11 @@ async function Account() {
 async function Layer() {
   const me = summarize(await viewer());
   return <AccountLayer me={me} google={(await signInOptions()).google} />;
+}
+
+/** A visitor's way in from the phone's title bar. Someone signed in has the Profile tab. */
+async function TitleBarSignIn() {
+  return (await viewer()).kind === "guest" ? <SignInButton /> : null;
 }
 
 async function Preview() {
@@ -62,6 +68,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Mark />
               <span className="text-[14px] font-semibold tracking-[-0.02em]">Kingmaker</span>
             </Link>
+            <div className="ml-auto">
+              <Suspense fallback={null}>
+                <TitleBarSignIn />
+              </Suspense>
+            </div>
           </header>
           <main className="mx-auto w-full max-w-[1760px] px-3 pb-24 pt-3 md:px-4 md:pb-3">{children}</main>
         </div>
