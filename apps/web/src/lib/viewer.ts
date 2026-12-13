@@ -2,8 +2,10 @@ import "server-only";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { cache } from "react";
+import { isPrivate } from "./access";
 import { ensureProfile, type Profile } from "./account";
 import { shortAddress } from "./identity";
+import { holdsInvite, INVITE_COOKIE } from "./invite";
 import { authEnabled } from "./supabase/config";
 import { supabaseServer } from "./supabase/server";
 
@@ -47,7 +49,9 @@ export const viewer = cache(async (): Promise<Viewer> => {
   if (!claims?.sub || claims.role !== "authenticated") return GUEST;
   // A session can outlive its account for a while: deleted on one device, still signed in on
   // another. There is no user left to make a profile for, so that visitor is a guest.
-  const profile = await ensureProfile(claims).catch((err: unknown) => {
+  // Signing in from a browser that opened the invite link lets the account in while the app is invite-only.
+  const viaLink = isPrivate() && holdsInvite((await cookies()).get(INVITE_COOKIE)?.value);
+  const profile = await ensureProfile(claims, viaLink).catch((err: unknown) => {
     if ((err as { code?: string } | null)?.code === "23503") return null;
     throw err;
   });

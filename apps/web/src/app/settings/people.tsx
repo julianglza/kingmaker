@@ -34,6 +34,7 @@ export function People({ rows }: { rows: Member[] }) {
                 <span className="flex items-center gap-2">
                   <span className="truncate text-[13.5px] font-medium">{m.display_name ?? "Unnamed"}</span>
                   {m.role === "admin" ? <Pill tone="accent">Admin</Pill> : null}
+                  {m.invited_via === "link" ? <Pill>Invite link</Pill> : null}
                 </span>
                 <span className="mt-0.5 block truncate text-[12px] text-muted">{[m.handle ? `@${m.handle}` : null, m.email].filter(Boolean).join(" · ") || "Wallet"}</span>
               </span>

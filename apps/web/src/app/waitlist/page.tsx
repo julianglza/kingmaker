@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Attribution } from "@/components/attribution";
 import { Mark } from "@/components/nav";
 import { isPrivate } from "@/lib/access";
+import { holdsInvite, INVITE_COOKIE } from "@/lib/invite";
 import { viewer } from "@/lib/viewer";
 import { previewData } from "@/lib/preview";
 import { MarketField } from "./market-dither";
@@ -85,6 +87,8 @@ async function HeaderSignIn() {
 async function Door() {
   const v = await viewer();
   if (!isPrivate() || v.kind === "local" || (v.kind === "user" && (v.active || v.profile.role === "admin"))) redirect("/");
+  // A visitor who opened the invite link is past the waitlist already.
+  if (v.kind === "guest" && holdsInvite((await cookies()).get(INVITE_COOKIE)?.value)) redirect("/");
 
   if (v.kind === "user") {
     return (

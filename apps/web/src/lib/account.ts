@@ -1,6 +1,7 @@
 import "server-only";
 import { getDb, query } from "./db";
 import { isEvmAddress, randomName, shortAddress, type Chain } from "./identity";
+import { inviteCap } from "./invite";
 import type { HomeState } from "./types";
 
 export interface Profile {
@@ -97,10 +98,27 @@ async function identityWallet(userId: string): Promise<{ chain: Chain; address: 
  * the admin and takes over what the app kept before accounts existed: the home layout and
  * watchlist, the saved wallet and the alerts. Later accounts start fresh, let in at once or put on
  * the waitlist depending on SIGNUP_MODE.
+ *
+ * `viaLink`: the browser opened the invite link. A new account is then let in, and one already
+ * waiting is let in now, while the link has room (see inviteCap). Each account once: one the admin
+ * later moves back to the waitlist stays there.
  */
-export async function ensureProfile(claims: Claims): Promise<Profile> {
+export async function ensureProfile(claims: Claims, viaLink = false): Promise<Profile> {
   const existing = await query<ProfileRow>(PROFILE, [claims.sub]);
-  if (existing[0]) return toProfile(existing[0]);
+  if (existing[0]) {
+    if (!viaLink || existing[0].access !== "waitlist" || existing[0].role === "admin") return toProfile(existing[0]);
+    const db = await getDb();
+    await db.tx(async (q) => {
+      await q.query(`select pg_advisory_xact_lock(hashtext('kingmaker.accounts'))`);
+      await q.query(
+        `update profiles set access = 'active', invited_via = 'link', updated_at = now()
+          where user_id = $1 and access = 'waitlist' and role <> 'admin' and invited_via is null
+            and (select count(*) from profiles where invited_via = 'link') < $2`,
+        [claims.sub, inviteCap()],
+      );
+    });
+    return toProfile((await query<ProfileRow>(PROFILE, [claims.sub]))[0]!);
+  }
 
   const meta = claims.user_metadata ?? {};
   const wallet = await identityWallet(claims.sub);
@@ -124,9 +142,14 @@ export async function ensureProfile(claims: Claims): Promise<Profile> {
     const invited = email
       ? (await q.query(`select 1 from waitlist where lower(email) = $1 and invited_at is not null`, [email])).rows.length > 0
       : false;
+    // Otherwise the invite link, while it has room.
+    const link =
+      viaLink && !first && !open && !invited
+        ? (await q.query<{ n: number }>(`select count(*)::int as n from profiles where invited_via = 'link'`)).rows[0]!.n < inviteCap()
+        : false;
     await q.query(
-      `insert into profiles (user_id, display_name, avatar_url, role, access) values ($1, $2, $3, $4, $5)`,
-      [claims.sub, name, avatar, first ? "admin" : "member", first || open || invited ? "active" : "waitlist"],
+      `insert into profiles (user_id, display_name, avatar_url, role, access, invited_via) values ($1, $2, $3, $4, $5, $6)`,
+      [claims.sub, name, avatar, first ? "admin" : "member", first || open || invited || link ? "active" : "waitlist", link ? "link" : null],
     );
     if (wallet) {
       await q.query(
@@ -276,13 +299,15 @@ export interface Member {
   email: string | null;
   role: "admin" | "member";
   access: "active" | "waitlist";
+  /** Let in by the invite link rather than by the admin. */
+  invited_via: "link" | null;
   created_at: string;
 }
 
 /** Everyone with an account, waitlist first. For the admin. */
 export async function members(): Promise<Member[]> {
   return query<Member>(
-    `select p.user_id, p.display_name, p.handle, u.email, p.role, p.access, p.created_at
+    `select p.user_id, p.display_name, p.handle, u.email, p.role, p.access, p.invited_via, p.created_at
        from profiles p left join auth.users u on u.id = p.user_id
       order by (p.access = 'waitlist') desc, p.created_at desc limit 200`,
   );

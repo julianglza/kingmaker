@@ -153,6 +153,44 @@ describe('the waitlist', () => {
   });
 });
 
+describe('the invite link', () => {
+  const C = '33333333-3333-4333-8333-333333333333';
+  const D = '44444444-4444-4444-8444-444444444444';
+
+  it('lets a new account in and marks it, up to the limit', async () => {
+    process.env.INVITE_MAX_ACCOUNTS = '1';
+    for (const id of [A, B, C]) await user(id);
+    await ensureProfile({ sub: A });
+    expect(await ensureProfile({ sub: B }, true)).toMatchObject({ role: 'member', access: 'active' });
+    // The link is full: the next one waits like anyone else.
+    expect((await ensureProfile({ sub: C }, true)).access).toBe('waitlist');
+    const { rows } = await db.query<{ user_id: string; invited_via: string | null }>(`select user_id, invited_via from profiles order by created_at`);
+    expect(rows.map((r) => r.invited_via)).toEqual([null, 'link', null]);
+    delete process.env.INVITE_MAX_ACCOUNTS;
+  });
+
+  it('lets in an account that was already waiting, once', async () => {
+    for (const id of [A, B, D]) await user(id);
+    await ensureProfile({ sub: A });
+    expect((await ensureProfile({ sub: B })).access).toBe('waitlist');
+    expect((await ensureProfile({ sub: B }, true)).access).toBe('active');
+    // Moved back by the admin, it stays on the waitlist however often the link is used.
+    await setAccess(B, 'waitlist');
+    expect((await ensureProfile({ sub: B }, true)).access).toBe('waitlist');
+    // Without the link nothing changes.
+    expect((await ensureProfile({ sub: D })).access).toBe('waitlist');
+  });
+
+  it('does not count the admin or an open sign-up against the link', async () => {
+    for (const id of [A, B]) await user(id);
+    expect((await ensureProfile({ sub: A }, true)).role).toBe('admin');
+    process.env.SIGNUP_MODE = 'open';
+    await ensureProfile({ sub: B }, true);
+    const { rows } = await db.query<{ n: number }>(`select count(*)::int as n from profiles where invited_via = 'link'`);
+    expect(rows[0]!.n).toBe(0);
+  });
+});
+
 describe('updateProfile', () => {
   it('finishes the first-visit step once and keeps handles unique whatever their case', async () => {
     await user(A);

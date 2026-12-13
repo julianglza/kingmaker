@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isPrivate, OPEN_PATHS, pathIn, WAITING_PATHS } from "@/lib/access";
 import { getDb } from "@/lib/db";
+import { holdsInvite, INVITE_COOKIE } from "@/lib/invite";
 import { authEnabled, SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 
 /** Whether a signed-in person may use the app, kept briefly so each page does not ask the database again. */
@@ -27,8 +28,8 @@ async function letIn(userId: string): Promise<boolean> {
  * Keeps the sign-in session fresh: an expired access token is renewed here, before the page reads
  * it, and the new cookies go out with the response. Does nothing when sign-in is not set up.
  *
- * Before launch (see isPrivate), it is also the gate: anyone who is not the admin or
- * let in is sent to the waitlist page, and the data endpoints answer them with a refusal.
+ * Before launch (see isPrivate), it is also the gate: anyone who is not the admin, let in or
+ * holding the invite link is sent to the waitlist page, and the data endpoints answer them with a refusal.
  */
 export async function proxy(request: NextRequest) {
   if (!authEnabled) {
@@ -56,6 +57,8 @@ export async function proxy(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   if (pathIn(path, OPEN_PATHS)) return response;
+  // Opened the invite link: in as a visitor, and an account made from this browser is let in (see ensureProfile).
+  if (holdsInvite(request.cookies.get(INVITE_COOKIE)?.value)) return response;
   const claims = data?.claims;
   const userId = claims?.sub && claims.role === "authenticated" ? claims.sub : null;
   if (userId && pathIn(path, WAITING_PATHS)) return response;

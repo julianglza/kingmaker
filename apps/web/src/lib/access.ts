@@ -8,8 +8,8 @@ import { authEnabled } from "./supabase/config";
  */
 export const isPrivate = (): boolean => authEnabled && (process.env.SIGNUP_MODE ?? "waitlist").toLowerCase() !== "open";
 
-/** Paths anyone may open before launch: the waitlist itself, sign-in and the legal pages. */
-export const OPEN_PATHS = ["/waitlist", "/auth", "/privacy", "/terms", "/api/waitlist"];
+/** Paths anyone may open before launch: the waitlist itself, sign-in, the invite link and the legal pages. */
+export const OPEN_PATHS = ["/waitlist", "/auth", "/join", "/privacy", "/terms", "/api/waitlist"];
 
 /** Paths a signed-in person still waiting may use: setting their own name on the waitlist page. */
 export const WAITING_PATHS = ["/api/account"];

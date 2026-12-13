@@ -150,6 +150,9 @@ step asks for a name and handle.
   triggers fetches.
 - `SIGNUP_MODE=waitlist` (the default) holds new accounts until the admin lets them in from
   Settings; `SIGNUP_MODE=open` lets everyone in at once.
+- `INVITE_CODE` gives an invite link for the waitlist period: `<site>/join/<code>` lets that browser
+  look around, and an account made from it is let in at once, up to `INVITE_MAX_ACCOUNTS` (50 by
+  default). Changing or removing the code ends the link.
 - Without an account, people can look around the app; edits to the home screen stay in that browser
   and come along when they sign in for the first time.
 - An account keeps up to five wallets: the one it signed in with, and others added by address or by
