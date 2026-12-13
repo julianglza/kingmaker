@@ -613,6 +613,19 @@ function PegStrip({ coins, hover, setHover, on }: { coins: Stablecoins["coins"];
               .filter(({ c }) => Math.abs(c.pegBps ?? 0) > 10)
               .sort((a, b) => Math.abs(b.c.pegBps ?? 0) - Math.abs(a.c.pegBps ?? 0))
               .slice(0, 3)
+              // A name that would sit on top of one already placed is left to the hover instead.
+              .filter(({ c, x, y, r }, i, all) => {
+                const box = (d: (typeof all)[number]) => {
+                  const width = d.c.symbol.length * 6.4;
+                  const start = d.x > w / 2 ? d.x - d.r - 4 - width : d.x + d.r + 4;
+                  return { start, end: start + width, y: d.y };
+                };
+                const mine = box({ c, x, y, r });
+                return all.slice(0, i).every((other) => {
+                  const theirs = box(other);
+                  return mine.end + 4 < theirs.start || theirs.end + 4 < mine.start || Math.abs(mine.y - theirs.y) > 11;
+                });
+              })
               .map(({ c, x, y, r }) => (
                 <span
                   key={`l-${c.id}`}

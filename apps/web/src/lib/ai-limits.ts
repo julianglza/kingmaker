@@ -46,6 +46,12 @@ export async function questionAllowance(v: Viewer): Promise<QuestionAllowance> {
   return { limit, used, left: Math.max(0, limit - used) };
 }
 
+/** Whether the viewer has now asked more than their day allows: checked after a question is recorded. */
+export async function overAllowance(v: Viewer): Promise<boolean> {
+  const allowance = await questionAllowance(v);
+  return allowance.limit !== null && allowance.used > allowance.limit;
+}
+
 /** Whether members' share of today's Claude budget has room left. The admin always has room. */
 export async function memberAiOpen(v: Viewer): Promise<boolean> {
   if (isAdmin(v)) return true;

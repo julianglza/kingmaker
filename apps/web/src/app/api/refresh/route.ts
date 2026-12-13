@@ -60,7 +60,10 @@ function root(): string | null {
 export async function GET() {
   const [stored, auto, next, v, asked] = await Promise.all([read(), readAuto(), nextDue(), viewer(), viaWorker() ? requested() : Promise.resolve(null)]);
   // A refresh asked for but not yet picked up by the worker already counts as running.
-  const state = asked && !running(stored) ? startingState(asked) : stored;
+  const full = asked && !running(stored) ? startingState(asked) : stored;
+  // What the run cost and what went wrong in it are the admin's to see; everyone else gets progress.
+  const totals = full?.totals as Record<string, number> | undefined;
+  const state = full && !isAdmin(v) ? { ...full, notes: [], totals: totals ? { ...totals, xCost: 0, claudeCost: 0 } : totals } : full;
   // Fetching spends on paid APIs, so only the admin's app starts it; everyone sees the result.
   return Response.json({ state, running: running(state), auto, nextDue: next, canRefresh: isAdmin(v) });
 }

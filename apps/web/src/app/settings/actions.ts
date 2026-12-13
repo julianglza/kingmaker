@@ -8,6 +8,7 @@ import { canSave, isAdmin, ownerOf, viewer } from "@/lib/viewer";
 
 const KINDS = ["price_cross", "pct_move", "new_call", "source_post", "call_resolved"] as const;
 const UUID = /^[0-9a-f-]{36}$/;
+const MAX_ALERTS = 100;
 
 export async function createAlert(form: FormData): Promise<void> {
   const v = await viewer();
@@ -31,7 +32,12 @@ export async function createAlert(form: FormData): Promise<void> {
   }
   if (kind === "source_post" && !sourceId) return;
   const db = await getDb();
-  await db.query(`insert into alerts (user_id, kind, asset_id, source_id, rule) values ($1, $2, $3, $4, $5::jsonb)`, [ownerOf(v), kind, assetId, sourceId, JSON.stringify(rule)]);
+  // Every alert is checked on each refresh, so one account keeps to a sensible number of them.
+  await db.query(
+    `insert into alerts (user_id, kind, asset_id, source_id, rule)
+     select $1, $2, $3, $4, $5::jsonb where (select count(*) from alerts where user_id is not distinct from $1) < $6`,
+    [ownerOf(v), kind, assetId, sourceId, JSON.stringify(rule), MAX_ALERTS],
+  );
   revalidatePath("/settings");
 }
 

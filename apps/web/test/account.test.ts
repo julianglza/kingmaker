@@ -20,6 +20,15 @@ async function user(id: string, email: string | null = null) {
   await db.query(`insert into auth.users (id, email) values ($1, $2)`, [id, email]);
 }
 
+/** A wallet sign-in as Supabase records it: an identity the person cannot edit. */
+async function walletIdentity(id: string, address: string, chain = 'solana') {
+  await db.query(`insert into auth.identities (user_id, provider, provider_id, identity_data) values ($1, 'web3', $2, $3::jsonb)`, [
+    id,
+    `web3:${chain}:${address}`,
+    JSON.stringify({ custom_claims: { address, chain } }),
+  ]);
+}
+
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const SOL = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
@@ -63,7 +72,8 @@ describe('ensureProfile', () => {
     await saveHome(A, { layout: [], config: { watchlist: { ids: 'x' } } } as never);
 
     await user(B);
-    const waiting = await ensureProfile({ sub: B, user_metadata: { custom_claims: { address: SOL, chain: 'solana' } } });
+    await walletIdentity(B, SOL);
+    const waiting = await ensureProfile({ sub: B });
     expect(waiting).toMatchObject({ role: 'member', access: 'waitlist', displayName: randomName(SOL).name, seed: SOL });
     expect(waiting.displayName).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
     expect(await readHome(B, false)).toBeNull();
@@ -73,6 +83,22 @@ describe('ensureProfile', () => {
     process.env.SIGNUP_MODE = 'open';
     await user(C);
     expect(await ensureProfile({ sub: C })).toMatchObject({ role: 'member', access: 'active' });
+  });
+
+  it('never takes a wallet from metadata the person can edit: only a recorded wallet sign-in is proven', async () => {
+    await user(A);
+    await ensureProfile({ sub: A });
+    await user(B);
+    const claimed = await ensureProfile({ sub: B, user_metadata: { custom_claims: { address: SOL, chain: 'solana' }, address: SOL, sub: `web3:solana:${SOL}` } });
+    expect(claimed.seed).toBe(B);
+    expect(await userWallets(B)).toEqual([]);
+  });
+
+  it('keeps only an https picture and a short name from what the sign-in provider sends', async () => {
+    await user(A);
+    const p = await ensureProfile({ sub: A, user_metadata: { full_name: 'N'.repeat(200), avatar_url: 'javascript:alert(1)' } });
+    expect(p.displayName).toHaveLength(40);
+    expect(p.avatarUrl).toBeNull();
   });
 
   it('is idempotent: a second visit returns the same profile', async () => {
@@ -85,16 +111,19 @@ describe('ensureProfile', () => {
 });
 
 describe('deleteAccount', () => {
-  it('removes the account and everything saved with it, but keeps the only admin while others remain', async () => {
+  it('removes the account and everything saved with it, but always keeps the only admin', async () => {
     await user(A);
     await ensureProfile({ sub: A });
     await user(B);
-    await ensureProfile({ sub: B, user_metadata: { custom_claims: { address: SOL, chain: 'solana' } } });
+    await walletIdentity(B, SOL);
+    await ensureProfile({ sub: B });
 
     expect(await deleteAccount(A)).toMatchObject({ ok: false });
     expect(await deleteAccount(B)).toEqual({ ok: true });
     expect((await db.query(`select count(*)::int as n from wallets where user_id = $1`, [B])).rows[0]).toEqual({ n: 0 });
     expect((await db.query(`select count(*)::int as n from profiles`)).rows[0]).toEqual({ n: 1 });
-    expect(await deleteAccount(A)).toEqual({ ok: true });
+    // The only admin stays even when alone: with none left, the next sign-up would become the admin.
+    expect(await deleteAccount(A)).toMatchObject({ ok: false });
+    expect((await db.query(`select count(*)::int as n from profiles where role = 'admin'`)).rows[0]).toEqual({ n: 1 });
   });
 });

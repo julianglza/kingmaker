@@ -49,7 +49,9 @@ export function PlatformLogo({ platform, size = 13 }: { platform?: string; size?
  * Inside a row, which is itself one button, a link to the original: the post, the moment in the
  * episode, or the wallet. It opens in a new tab and does not open the row.
  */
-export function OriginalLink({ url, platform, label, children, className = "" }: { url: string | null; platform?: string; label?: string; children: ReactNode; className?: string }) {
+export function OriginalLink({ url: given, platform, label, children, className = "" }: { url: string | null; platform?: string; label?: string; children: ReactNode; className?: string }) {
+  // Only a web address is ever opened; a link from a feed that is anything else is not a link.
+  const url = given && /^https?:\/\//i.test(given) ? given : null;
   if (!url) return <span className={className}>{children}</span>;
   return (
     <span

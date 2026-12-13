@@ -31,7 +31,15 @@ async function letIn(userId: string): Promise<boolean> {
  * let in is sent to the waitlist page, and the data endpoints answer them with a refusal.
  */
 export async function proxy(request: NextRequest) {
-  if (!authEnabled) return NextResponse.next();
+  if (!authEnabled) {
+    // Without sign-in the one person running the app owns everything. That is right on their own
+    // machine and wrong on a public address, where a missing setting would hand every visitor the
+    // admin's controls: there the app refuses to serve until sign-in is set up or this is allowed.
+    if (process.env.VERCEL === "1" && process.env.ALLOW_NO_SIGN_IN !== "1") {
+      return new NextResponse("Sign-in is not configured for this deployment.", { status: 503 });
+    }
+    return NextResponse.next();
+  }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
     cookies: {

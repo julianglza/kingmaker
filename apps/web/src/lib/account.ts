@@ -78,6 +78,21 @@ export function signInWallet(claims: Claims): { chain: Chain; address: string } 
 }
 
 /**
+ * The wallet a person signed in with, from Supabase's own record of that sign-in. The session's
+ * metadata is not asked: a signed-in person can rewrite it, and a wallet read from there would be
+ * marked as proven to be theirs when it was only typed in.
+ */
+async function identityWallet(userId: string): Promise<{ chain: Chain; address: string } | null> {
+  const rows = await query<{ provider_id: string | null; identity_data: Record<string, unknown> | null }>(
+    `select provider_id, identity_data from auth.identities where user_id = $1 and provider = 'web3' order by created_at limit 1`,
+    [userId],
+  ).catch(() => []);
+  const found = rows[0];
+  if (!found) return null;
+  return signInWallet({ sub: userId, user_metadata: { provider_id: found.provider_id } }) ?? signInWallet({ sub: userId, user_metadata: found.identity_data ?? {} });
+}
+
+/**
  * The person's profile, made on their first visit after signing in. The very first account becomes
  * the admin and takes over what the app kept before accounts existed: the home layout and
  * watchlist, the saved wallet and the alerts. Later accounts start fresh, let in at once or put on
@@ -88,11 +103,12 @@ export async function ensureProfile(claims: Claims): Promise<Profile> {
   if (existing[0]) return toProfile(existing[0]);
 
   const meta = claims.user_metadata ?? {};
-  const wallet = signInWallet(claims);
+  const wallet = await identityWallet(claims.sub);
   // A real name when Google gives one; otherwise a friendly random one ("Amber Falcon"), never an
   // address or an email. The first-visit step lets people change it.
-  const name = str(meta.full_name) ?? str(meta.name) ?? randomName(wallet?.address ?? claims.sub).name;
-  const avatar = str(meta.avatar_url) ?? str(meta.picture);
+  const name = (str(meta.full_name) ?? str(meta.name) ?? randomName(wallet?.address ?? claims.sub).name).slice(0, 40);
+  const picture = str(meta.avatar_url) ?? str(meta.picture);
+  const avatar = picture && picture.length <= 500 && /^https:\/\//.test(picture) ? picture : null;
 
   const db = await getDb();
   await db.tx(async (q) => {
@@ -247,7 +263,8 @@ export async function deleteAccount(userId: string): Promise<{ ok: true } | { ok
     [userId],
   );
   const me = rows[0];
-  if (me?.role === "admin" && me.admins <= 1 && me.others > 0) return { ok: false, reason: "Make someone else admin first: you are the only one." };
+  // The only admin stays, even alone: with no admin left, the next person to sign up would become one.
+  if (me?.role === "admin" && me.admins <= 1) return { ok: false, reason: me.others > 0 ? "Make someone else admin first: you are the only one." : "You are the only admin, and the app needs one." };
   await db.query(`delete from auth.users where id = $1`, [userId]);
   return { ok: true };
 }

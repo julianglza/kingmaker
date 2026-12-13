@@ -12,19 +12,29 @@ import { briefGist } from "@/lib/brief-gist";
 import { assetSides, confluenceBoard, confluenceOverview, type ConfluenceRank } from "@/lib/confluence";
 import { isUuid } from "@/lib/sources";
 import { hiddenSources } from "@/lib/visibility";
+import { tooMany } from "@/lib/rate";
 
 const CONFLUENCE_HOURS = [24, 168];
+const CHART_DAYS = [1, 7, 14, 30, 90, 180, 365];
 const CONFLUENCE_RANKS: ConfluenceRank[] = ["strongest", "forming", "split"];
 
 /** Data for one home module. Each module fetches its own, so the page never waits on the slowest. */
 export async function GET(request: Request, { params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
+  // Each new search term or chart is a paid lookup: one caller cannot run through the day's budget.
+  const slow = key === "search" ? tooMany(request, "search", 60) : key === "chart" || key === "coin" ? tooMany(request, "chart", 180) : null;
+  if (slow) return slow;
   const q = new URL(request.url).searchParams;
   try {
     const data = await (async () => {
       switch (key) {
-        case "feed":
-          return feedItems((q.get("filter") as FeedFilter) ?? "all", 160, { asset: q.get("asset") ?? undefined, source: q.get("source") ?? undefined });
+        case "feed": {
+          // An id that is not one matches nothing, rather than failing in the database.
+          const asset = q.get("asset");
+          const source = q.get("source");
+          if ((asset && !isUuid(asset)) || (source && !isUuid(source))) return [];
+          return feedItems((q.get("filter") as FeedFilter) ?? "all", 160, { asset: asset ?? undefined, source: source ?? undefined });
+        }
         case "watchlist":
           return watchlist(q.get("ids")?.split(",").filter(Boolean));
         case "signal":
@@ -84,7 +94,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
         case "insights":
           return insights();
         case "chart":
-          return assetChart(q.get("asset") ?? "BTC", Math.min(365, Math.max(1, Number(q.get("days")) || 30)));
+          return assetChart(q.get("asset") ?? "BTC", CHART_DAYS.includes(Number(q.get("days"))) ? Number(q.get("days")) : 30);
         case "coin":
           return coinCard(q.get("asset") ?? "BTC");
         case "screener":

@@ -1,6 +1,6 @@
 import { getDb, query } from "@/lib/db";
 import { contextFor, questionParam, replay, runResearch, type AssistantContent, type UserContent } from "@/lib/research-run";
-import { researchBlocked } from "@/lib/ai-limits";
+import { overAllowance, researchBlocked } from "@/lib/ai-limits";
 import { ownerOf, writer } from "@/lib/viewer";
 
 /** A conversation is replayed whole on every question; past this many it is time for a new one. */
@@ -41,12 +41,20 @@ export async function POST(request: Request) {
   }
 
   const db = await getDb();
+  const started = !threadId;
   if (!threadId) {
     const { rows } = await db.query<{ id: string }>(`insert into research_threads (user_id, title) values ($1, $2) returning id`, [owner, question.slice(0, 90)]);
     threadId = rows[0]!.id;
   }
   const param = questionParam(question);
-  await db.query(`insert into research_messages (thread_id, user_id, role, content) values ($1, $2, 'user', $3::jsonb)`, [threadId, owner, JSON.stringify({ text: question, param } satisfies UserContent)]);
+  const asked = await db.query<{ id: string }>(`insert into research_messages (thread_id, user_id, role, content) values ($1, $2, 'user', $3::jsonb) returning id`, [threadId, owner, JSON.stringify({ text: question, param } satisfies UserContent)]);
+  // Counted again now that this question is on record: several sent at the same moment all pass
+  // the check above, and each would otherwise be answered and paid for.
+  if (await overAllowance(v)) {
+    await db.query(`delete from research_messages where id = $1`, [asked.rows[0]!.id]);
+    if (started) await db.query(`delete from research_threads where id = $1`, [threadId]);
+    return Response.json({ error: "You have asked your questions for today. More open at midnight UTC." }, { status: 429 });
+  }
   const ctx = await contextFor(owner);
   const thread = threadId;
 

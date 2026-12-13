@@ -73,7 +73,7 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/wallet?address=${encodeURIComponent(value.trim())}`);
+      const res = await fetch("/api/wallet", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address: value.trim() }) });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Couldn't read that wallet.");
       setData(body as Result);
@@ -100,9 +100,12 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
     return () => window.removeEventListener("pointerdown", onDown);
   }, [menu]);
 
+  // EVM addresses are saved in one spelling and may be typed in another: the same wallet either way.
+  const same = (a: string, b: string | null) => (a.startsWith("0x") ? a.toLowerCase() === b?.toLowerCase() : a === b);
+
   async function choose(w: WalletRow) {
     setMenu(false);
-    if (w.address === address) return;
+    if (same(w.address, address)) return;
     setData(null);
     // Reading a wallet makes it the one shown here; the Holdings module shows every saved wallet merged.
     if (await load(w.address)) router.refresh();
@@ -111,9 +114,13 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
   async function remove(w: WalletRow) {
     setMenu(false);
     await fetch(`/api/account/wallets?id=${w.id}`, { method: "DELETE" });
-    if (w.address === address) {
+    if (same(w.address, address)) {
+      // The wallet on screen is gone: show the next one, or the box to add one when none is left.
       setData(null);
       setAddress(null);
+      const next = solana.find((x) => x.id !== w.id);
+      if (next) void load(next.address);
+      else setAdding(true);
     }
     router.refresh();
   }

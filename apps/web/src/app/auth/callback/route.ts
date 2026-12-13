@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { authEnabled } from "@/lib/supabase/config";
+import { safeNext } from "@/lib/redirects";
 import { supabaseServer } from "@/lib/supabase/server";
-
-/** Only paths on this site, never another origin (`//evil.com` included). */
-const safeNext = (next: string | null) => (next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
 
 /**
  * Where Google (and an email's sign-in link) send people back. The one-time code in the address is
@@ -11,7 +9,7 @@ const safeNext = (next: string | null) => (next && next.startsWith("/") && !next
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const next = safeNext(url.searchParams.get("next"));
+  const next = safeNext(url.searchParams.get("next"), url.origin);
   const code = url.searchParams.get("code");
   if (authEnabled && code) {
     const supabase = await supabaseServer();

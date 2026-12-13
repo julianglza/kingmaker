@@ -1,4 +1,5 @@
 import "server-only";
+import { webUrl } from "./rate";
 import { cacheLife } from "next/cache";
 import { chargeQuick } from "@app/core";
 import { fearGreedIndex, globalMarket, history, marketCapHistory, insights, markets, movers, news, ohlc, sectors, solanaTrendingPools, trendingCoins, type Market } from "./cg";
@@ -185,10 +186,12 @@ export async function feedItems(filter: FeedFilter, limit: number, extra: { asse
       importance: r.importance,
       conviction: r.conviction,
       quote: r.source_kind === "x_account" || isTrade ? null : r.quote,
-      sourceUrl:
+      // A feed's own link is someone else's text: only a web address is passed on as one.
+      sourceUrl: webUrl(
         r.item_url && r.platform === "youtube" && r.timestamp_seconds
           ? `${r.item_url}&t=${Math.floor(r.timestamp_seconds)}s`
           : (r.item_url ?? (r.platform === "hyperliquid" && r.source_external_id ? `https://app.hyperliquid.xyz/explorer/address/${r.source_external_id}` : null)),
+      ),
       assetName: r.asset_name,
       timeframe: r.timeframe_label,
     };
