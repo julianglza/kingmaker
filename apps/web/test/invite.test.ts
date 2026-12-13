@@ -34,9 +34,13 @@ describe('the invite code', () => {
     expect(inviteToken(CODE)).toBeNull();
   });
 
-  it('treats a short code as not set', () => {
-    process.env.INVITE_CODE = 'short';
-    expect(inviteToken('short')).toBeNull();
+  it('treats a code that is short or only digits as not set', () => {
+    for (const weak of ['short', 'k7m2x9q', '12345678', '1234567890123456']) {
+      process.env.INVITE_CODE = weak;
+      expect(inviteToken(weak)).toBeNull();
+    }
+    process.env.INVITE_CODE = 'k7m2x9qp';
+    expect(inviteToken('k7m2x9qp')).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('caps accounts at 50 unless told otherwise', () => {

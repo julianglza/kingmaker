@@ -12,12 +12,15 @@ import { createHash, timingSafeEqual } from "node:crypto";
 export const INVITE_COOKIE = "km-invite";
 export const INVITE_DAYS = 30;
 
-/** Shorter than this is too easy to guess, and is treated as not set. */
-const MIN_LENGTH = 12;
+/**
+ * A code that is too easy to guess is treated as not set: the link has no limit on attempts, so it
+ * needs at least 8 characters, and not digits alone (eight digits can be tried one by one).
+ */
+const MIN_LENGTH = 8;
 
 function code(): string | null {
   const c = (process.env.INVITE_CODE ?? "").trim();
-  return c.length >= MIN_LENGTH ? c : null;
+  return c.length >= MIN_LENGTH && !/^\d+$/.test(c) ? c : null;
 }
 
 const digest = (s: string) => createHash("sha256").update(`kingmaker.invite:${s}`).digest();

@@ -82,7 +82,7 @@ Mac instead, where captions work.
    | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | as in `.env` |
    | `ANTHROPIC_API_KEY`, `COINGECKO_API_KEY`, `HYPERDASH_API_KEY` | as in `.env` (the app has no use for the X token or the inbox) |
    | `SIGNUP_MODE` | `open` to let anyone sign up (otherwise new accounts wait for approval) |
-   | `INVITE_CODE`, `INVITE_MAX_ACCOUNTS` | optional: an invite link at `/join/<code>` that skips the waitlist, for up to 50 accounts by default |
+   | `INVITE_CODE`, `INVITE_MAX_ACCOUNTS` | optional: an invite link at `/join/<code>` that skips the waitlist, for up to 50 accounts by default (code: 8 or more characters, letters and digits mixed) |
    | `CONTACT_EMAIL` | shown on the privacy and terms pages |
    | `RESEARCH_DAILY_QUESTIONS`, `MEMBER_AI_SHARE` | optional, defaults 20 and 0.5 |
 
