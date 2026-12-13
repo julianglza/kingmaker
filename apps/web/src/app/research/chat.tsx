@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openSignIn } from "@/components/account/open";
-import { Attribution } from "@/components/attribution";
+import { ApiCredit } from "@/components/attribution";
 import { Markdown } from "@/components/markdown";
 import { AgentChart, type ChartSpec } from "./charts";
 import type { Mode } from "./shell";
 
 /** The research tools that read CoinGecko data. */
-const COINGECKO_TOOLS = new Set(["market_data", "price_history", "coingecko", "news", "my_portfolio"]);
+/** Lookups that read no CoinGecko data. Every other one returns prices or returns worked out from them, market or on-chain. */
+const UNPRICED_TOOLS = new Set(["web_search", "show_chart"]);
 const THREAD_KEY = "research.thread";
 /** Past this many questions a conversation is getting long; the server stops at sixteen. */
 const LONG = 12;
@@ -485,7 +486,7 @@ export function Chat({
                   {!live && answering ? (
                     <div className="mt-2 flex items-center gap-2 opacity-60 transition-opacity duration-200 group-hover/answer:opacity-100">
                       <CopyButton text={text} />
-                      {m.steps.some((s) => COINGECKO_TOOLS.has(s.name)) ? <Attribution height={13} /> : null}
+                      {m.steps.some((s) => !UNPRICED_TOOLS.has(s.name)) ? <ApiCredit className="text-[12px]" /> : null}
                       {m.cost ? (
                         <span className="num ml-auto text-[11px] text-faint">
                           {m.ms ? `${Math.max(1, Math.round(m.ms / 1000))}s · ` : ""}${m.cost.toFixed(3)}

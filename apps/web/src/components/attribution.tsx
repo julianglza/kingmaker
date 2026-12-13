@@ -1,13 +1,14 @@
 /**
  * Credit for the data on screen, following CoinGecko's attribution guide
  * (brand.coingecko.com/resources/attribution-guide): an approved lead-in, the official logo,
- * unmodified, linked to the source, placed next to the data it covers. Market and price data is
+ * unmodified, linked to the source, placed next to the data it covers. Beside a logo the guide's
+ * lead-ins are "Data powered by" and "On-chain data provided by". Market and price data is
  * CoinGecko's; on-chain pool data is GeckoTerminal's and is credited to it separately.
  * The logos are the brand kit's own files: the white wordmark on dark, the dark one on light.
  */
 const SOURCES = {
   coingecko: {
-    lead: "Data provided by",
+    lead: "Data powered by",
     name: "CoinGecko",
     href: "https://www.coingecko.com?utm_source=kingmaker&utm_medium=referral",
     dark: "/brand/coingecko-on-dark.svg",
@@ -36,6 +37,21 @@ export function Attribution({ source = "coingecko", height = 16, className = "" 
         <img src={s.dark} alt={s.name} width={Math.round(height * s.ratio)} height={height} className="block" />
       </picture>
     </a>
+  );
+}
+
+/**
+ * The guide's text credit for anything read through the API, market or on-chain: for places where
+ * one answer may draw on both, so a single line covers them.
+ */
+export function ApiCredit({ className = "" }: { className?: string }) {
+  return (
+    <span className={`text-[12.5px] text-muted ${className}`}>
+      Powered by{" "}
+      <a href="https://www.coingecko.com/en/api/?utm_source=kingmaker&utm_medium=referral" target="_blank" rel="noreferrer" className="tap text-fg/80 underline decoration-line underline-offset-2 hover:text-fg">
+        CoinGecko API
+      </a>
+    </span>
   );
 }
 

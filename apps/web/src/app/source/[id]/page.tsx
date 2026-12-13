@@ -14,6 +14,7 @@ import { hiddenSources } from "@/lib/visibility";
 import { kindLabel } from "../../sources/kinds";
 import { MuteSwitch } from "../../sources/controls";
 import { CastEditor } from "./cast";
+import { SourceLine } from "@/components/attribution";
 import { SourceFeed } from "./feed";
 import { Stands, type Stand } from "./stands";
 import { Track } from "./track";
@@ -159,6 +160,7 @@ async function SourceView({ params }: { params: Promise<{ id: string }> }) {
       <Stands stands={stands} />
       {cast ? <CastEditor id={source.id} data={cast} /> : null}
       <SourceFeed items={items} subject={{ id: source.id, kind: source.kind }} />
+      <SourceLine className="mt-3" />
     </div>
   );
 }

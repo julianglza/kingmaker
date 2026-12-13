@@ -6,6 +6,7 @@ import { signInMethods, userWallets } from "@/lib/account";
 import { signInOptions } from "@/lib/supabase/options";
 import { canPreview, canSave, isAdmin, ownerOf, viewer } from "@/lib/viewer";
 import { AccountActions, Hero, SignIn, type HeroData } from "./parts";
+import { Attribution } from "@/components/attribution";
 import { Portfolio } from "./portfolio";
 import { ViewSwitch } from "./view-switch";
 
@@ -38,7 +39,16 @@ async function Body() {
     <div className="flex flex-col gap-3">
       <Hero me={hero} />
       {canPreview(v) ? <ViewSwitch previewing={v.previewing} /> : null}
-      {canSave(v) ? <Portfolio wallets={wallets} editable /> : null}
+      {canSave(v) ? (
+        <>
+          <Portfolio wallets={wallets} editable />
+          {/* Listed coins are priced by CoinGecko; tokens it does not list, by their pools on GeckoTerminal. */}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-0.5">
+            <Attribution />
+            <Attribution source="geckoterminal" />
+          </div>
+        </>
+      ) : null}
       {v.kind === "user" ? <SignIn methods={methods} google={google} /> : null}
       {v.kind === "user" ? <AccountActions handle={v.profile.handle} /> : null}
     </div>

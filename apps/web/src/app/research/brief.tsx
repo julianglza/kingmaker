@@ -1,3 +1,4 @@
+import { SourceLine } from "@/components/attribution";
 import { Markdown } from "@/components/markdown";
 import Link from "next/link";
 import { AssetIcon, Empty } from "@/components/ui";
@@ -450,6 +451,7 @@ export async function Briefs({ briefs, day, holdings, held = [] }: { briefs: Bri
           </article>
         )}
       </div>
+      <SourceLine className="px-5 pb-5 pt-1 @[640px]:px-7" />
     </section>
   );
 }

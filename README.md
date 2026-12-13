@@ -195,7 +195,8 @@ is on it and looking it up on X otherwise.
 
 Every request is counted against a daily and monthly credit budget before it is made, and reads
 that every open page repeats are shared between visitors, so usage follows the data, not the
-audience. Market data is by [CoinGecko](https://www.coingecko.com/en/api).
+audience. Data provided by [CoinGecko](https://www.coingecko.com); on-chain data provided by
+[GeckoTerminal](https://www.geckoterminal.com).
 
 ## How Solana is used
 

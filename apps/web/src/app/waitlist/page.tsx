@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { Attribution } from "@/components/attribution";
 import { Mark } from "@/components/nav";
 import { isPrivate } from "@/lib/access";
 import { viewer } from "@/lib/viewer";
@@ -68,7 +69,7 @@ export default function WaitlistPage() {
         <footer className="flex items-center gap-5 pb-8 pt-2 text-[12px] text-faint">
           <Link href="/privacy" className="hover:text-fg">Privacy</Link>
           <Link href="/terms" className="hover:text-fg">Terms</Link>
-          <span className="ml-auto">Data by CoinGecko</span>
+          <Attribution height={14} className="ml-auto" />
         </footer>
       </div>
     </div>
