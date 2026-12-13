@@ -1,10 +1,33 @@
 # Kingmaker
 
-A personal feed of trade calls and takes, extracted from an X list, newsletters and video shows,
-priced and marked to market with the CoinGecko API.
+Every trade call from the people you follow, priced and tracked. Kingmaker reads X accounts, video
+shows, newsletters and tracked Hyperliquid wallets, pulls out each call and take with Claude, prices
+it with the CoinGecko API at the moment it was made, and marks it to market from then on. You see
+who said what, where they agree, where talk and money disagree, and what it means for the tokens in
+your own Solana wallet.
 
-Status: steps 1 to 3 of 5 are built: ingestion and storage; extraction with price lookup, mark to
-market and Hyperliquid trader import; and the web app with every module. Tuning and polish remain.
+**Live:** https://kingmaker.to
+<!-- Demo video: add the link here. -->
+
+![Home: the brief, the feed, the leaderboard, confluence and tracked positions](docs/screenshots/home.jpg)
+
+| | |
+|---|---|
+| ![Markets: what the sources think, set against the market](docs/screenshots/markets.jpg) | ![A coin's page: its chart with every call marked where it was made](docs/screenshots/asset.jpg) |
+| ![Research: the daily brief beside an agent that answers from the feed](docs/screenshots/research.jpg) | |
+
+## What it does
+
+- **Feed.** Calls and takes from every source in one list, each with the price since it was made.
+  A call opens in place with its chart, entry, target and stop, and the original post or clip.
+- **Scoring.** Each call is marked 1 hour, 24 hours, 7 days and 30 days later and at its own
+  horizon, then resolved as a hit or a miss. Shows, their guests and tracked traders build a record.
+- **Confluence.** Where several people stand on the same asset, and where what people say and what
+  tracked wallets hold point in different directions.
+- **Markets.** A screener over the coins your sources talk about, sectors, derivatives, stablecoins
+  and tokenized assets, all from CoinGecko.
+- **Your wallet.** Sign in with a Solana wallet and its holdings are matched against the feed.
+- **Research.** A daily brief, and an agent that answers questions from the feed and live prices.
 
 ## Layout
 
@@ -27,6 +50,22 @@ npm run db:migrate
 
 With no `DATABASE_URL`, an embedded Postgres in `./.data` is used, so nothing else needs installing.
 
+Put these in `.env` (every other value there is optional and explained in `.env.example`):
+
+| Key | For |
+|---|---|
+| `COINGECKO_API_KEY` | Prices, charts, market data and Solana onchain data |
+| `ANTHROPIC_API_KEY` | Extracting calls, the brief and the research agent |
+| `X_BEARER_TOKEN` | Reading an X list. Leave it out to run on shows and newsletters only |
+
+Then, to see it working with one show and no X access:
+
+```bash
+npm run cli -- feed:add youtube @SomeShow
+npm run cli -- ingest && npm run cli -- extract && npm run cli -- price && npm run cli -- mark
+npm run web        # http://localhost:3000
+```
+
 ## Commands
 
 ```bash
@@ -40,6 +79,8 @@ npm run cli -- read          # write our read of recent X posts that produced a 
 npm run cli -- price         # resolve assets and the price at the time of each call
 npm run cli -- mark          # mark open calls to market
 npm run cli -- signals       # recent signals
+npm run cli -- x:check       # check that displayed X posts are still on X; remove the ones that are gone
+npm run cli -- x:remove <post url or id>  # remove one X post on request, for good
 npm run worker               # poll continuously
 npm run cli -- budget        # spend against limits
 npm run cli -- runs          # recent ingestion runs
@@ -98,16 +139,21 @@ beside its chart and what your sources said about it.
 ### Accounts
 
 With `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` set, people sign in with
-Google, a 6-digit code sent by email, or a wallet (any Solana wallet, or any Ethereum-style one:
-MetaMask, Rabby, Coinbase Wallet). A wallet signs a one-line message; no transaction is sent. Signing
-in for the first time creates the account, and a short first step asks for a name and handle.
+a wallet (any Solana wallet, or any Ethereum-style one: MetaMask, Rabby, Coinbase Wallet), a 6-digit
+code sent by email, or Google when the Supabase project has it switched on. A wallet signs a one-line
+message; no transaction is sent. A wallet with an account on both chains (Phantom, MetaMask) lets
+you pick which to sign in with. Signing in for the first time creates the account, and a short first
+step asks for a name and handle.
 
 - The first account becomes the admin and takes over what the install kept before sign-in: home
   layout, watchlist, wallet and alerts. Only the admin adds sources, changes spend limits and
   triggers fetches.
 - `SIGNUP_MODE=waitlist` (the default) holds new accounts until the admin lets them in from
   Settings; `SIGNUP_MODE=open` lets everyone in at once.
-- Without an account, people can look around the app; edits to the home screen stay in that browser.
+- Without an account, people can look around the app; edits to the home screen stay in that browser
+  and come along when they sign in for the first time.
+- An account keeps up to five wallets: the one it signed in with, and others added by address or by
+  `.sol` or `.eth` name to watch.
 - The server reads Postgres directly, so Supabase's REST API exposes nothing: every table has row
   level security on with no policies, and the public roles have no grants.
 
@@ -140,11 +186,16 @@ is on it and looking it up on X otherwise.
 - Asset resolution from tickers and contract addresses (`/search`, onchain token lookup).
 - Live prices, 7-day sparklines and charts (`/coins/markets`, `/coins/{id}/market_chart`).
 - Tokenized stocks and gold as the price source for stock and commodity calls.
-- Onchain data for Solana: trending pools, pool candles for long-tail tokens, token prices for wallet holdings.
-- Trending coins.
+- Onchain data for Solana: trending pools, pool candles for long-tail tokens, and token prices and
+  pool liquidity for wallet holdings (a token CoinGecko does not list is only counted when its pools
+  hold real money).
+- Markets: the coin screener, sectors from CoinGecko categories, derivatives, stablecoins, tokenized
+  stocks and commodities, public treasuries, trending coins, and total market cap as the benchmark
+  for takes about the market as a whole.
 
-Every request is counted against a daily and monthly credit budget. Market data is by
-[CoinGecko](https://www.coingecko.com/en/api).
+Every request is counted against a daily and monthly credit budget before it is made, and reads
+that every open page repeats are shared between visitors, so usage follows the data, not the
+audience. Market data is by [CoinGecko](https://www.coingecko.com/en/api).
 
 ## How Solana is used
 
@@ -155,4 +206,20 @@ Every request is counted against a daily and monthly credit budget. Market data 
   one-line message (no transaction), verified by Supabase Auth. The account is the wallet.
 - The wallet you sign in with becomes your portfolio: its holdings, read from Solana and priced
   through CoinGecko, are matched against the feed, so the Profile page and the Holdings module show
-  what your sources have said about the tokens you hold. Other addresses can be added to watch.
+  what your sources have said about the tokens you hold. Other addresses can be added to watch,
+  by address or by `.sol` name.
+- Holdings are read straight from a Solana RPC node (`SOLANA_RPC_URL`; the public endpoint by
+  default): the SOL balance and every SPL and Token-2022 account, with NFTs left out.
+- On a phone, the sign-in sheet opens the app inside Phantom or Solflare, already on the wallet step.
+
+## Posts from X
+
+Posts are read through the X API and shown as X's display requirements ask: the author's picture,
+name and @username linking to their profile, the text as written, the time linking to the post, and
+the X logo. Accounts on X are not given a hit rate or a track record. Kingmaker is not affiliated
+with X.
+
+## License
+
+Copyright (c) 2026. All rights reserved. The source is published for review; it is not licensed for
+reuse.
