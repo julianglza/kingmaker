@@ -276,7 +276,7 @@ export function AccountActions({ handle }: { handle: string | null }) {
         >
           <h2 className="text-[17px] font-semibold tracking-[-0.015em]">Delete your account?</h2>
           <p className="mt-1.5 text-[13px] leading-[1.55] text-muted">
-            Your profile, home layout, watchlist, wallets and alerts are deleted for good. Type <span className="num text-fg">{word}</span> to confirm.
+            Your profile, home layout, watchlist, wallets, alerts and conversations are deleted for good. Type <span className="num text-fg">{word}</span> to confirm.
           </p>
           <input data-autofocus data-1p-ignore value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} className="num mt-4 h-10 w-full rounded-[10px] border border-line bg-bg px-3 text-[13.5px] outline-none focus:border-line-strong" aria-label="Confirmation" />
           {error ? <p className="step-in mt-2 text-[12.5px] text-down">{error}</p> : null}

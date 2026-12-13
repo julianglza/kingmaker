@@ -26,7 +26,10 @@ export default function WaitlistPage() {
             <Mark size={26} />
             <span className="text-[17px] font-semibold tracking-[-0.02em]">Kingmaker</span>
           </span>
-          <SignInLink />
+          {/* A visitor sees Sign in from the first paint; it goes away for someone already signed in. */}
+          <Suspense fallback={<SignInLink />}>
+            <HeaderSignIn />
+          </Suspense>
         </header>
 
         <section className="relative z-10 mx-auto flex w-full max-w-[640px] flex-col items-center pt-[9vh] text-center md:pt-[12vh]">
@@ -70,6 +73,11 @@ export default function WaitlistPage() {
       </div>
     </div>
   );
+}
+
+/** Sign in, for a visitor. Someone signed in and waiting has Sign out under the headline instead. */
+async function HeaderSignIn() {
+  return (await viewer()).kind === "user" ? null : <SignInLink />;
 }
 
 /** The line under the headline and what to do: leave an email, or (signed in and waiting) wait. */
