@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Attribution } from "./attribution";
 
 interface Item {
   href: string;
@@ -139,10 +138,6 @@ export function Nav({ account, admin = false }: { account?: React.ReactNode; adm
           ))}
         </nav>
         {account}
-        {/* CoinGecko's credit for the prices shown on every page; hidden with the labels when collapsed. */}
-        <div className="nav-label mx-2.5 mb-2 px-2.5">
-          <Attribution height={14} />
-        </div>
         <button onClick={toggle} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed} className="tap mx-2.5 mb-3 flex h-9 shrink-0 items-center gap-3 rounded-lg px-2.5 text-[13.5px] text-faint hover:bg-raised/60 hover:text-fg">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 transition-transform duration-500 ease-out-soft" style={{ transform: collapsed ? "scaleX(-1)" : "none" }} aria-hidden>
             <rect x="3.5" y="4.5" width="17" height="15" rx="3" />

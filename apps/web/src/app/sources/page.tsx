@@ -1,4 +1,3 @@
-import { SourceLine } from "@/components/attribution";
 import { Suspense } from "react";
 import { PageHeader, PageSkeleton } from "@/components/ui";
 import { myCatalog, sourceManager } from "@/lib/sources";
@@ -48,8 +47,6 @@ export default function SourcesPage() {
       <Suspense fallback={<PageSkeleton chart={0} rows={8} />}>
         <Views />
       </Suspense>
-      {/* The returns on the board are worked out from CoinGecko prices. */}
-      <SourceLine className="mt-3" />
     </div>
   );
 }

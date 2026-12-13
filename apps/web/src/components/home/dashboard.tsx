@@ -2,6 +2,7 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { openSignIn } from "@/components/account/open";
+import { SourceLine } from "@/components/attribution";
 import ReactGridLayout, { useContainerWidth } from "react-grid-layout";
 import { getCompactor } from "react-grid-layout/core";
 import type { HomeState, LayoutItem } from "@/lib/types";
@@ -20,6 +21,8 @@ const COLS = 12;
 const ROWS = 24;
 /** The height of a module added below the first screen: one size for all, so they tile. */
 const TILE_ROWS = 10;
+/** Room kept under the first screen for the data credit, so it shows without scrolling. */
+const CREDIT = 30;
 const GAP = 10;
 const STORE = "kingmaker.home.v3";
 
@@ -257,7 +260,7 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
       const el = containerRef.current;
       if (!el) return;
       const top = el.getBoundingClientRect().top + window.scrollY;
-      setRowHeight(Math.max(20, Math.floor((window.innerHeight - top - 14 - (ROWS - 1) * GAP) / ROWS)));
+      setRowHeight(Math.max(20, Math.floor((window.innerHeight - top - 14 - CREDIT - (ROWS - 1) * GAP) / ROWS)));
     };
     measure();
     window.addEventListener("resize", measure);
@@ -584,6 +587,8 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
           </ReactGridLayout>
         )}
       </div>
+      {/* CoinGecko's credit for the prices in the modules, under them and inside the first screen. */}
+      <SourceLine className="mt-2.5 h-5" />
         </StackedCtx.Provider>
       </EditCtx.Provider>
     </ConfigCtx.Provider>
