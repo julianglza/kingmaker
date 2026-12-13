@@ -326,8 +326,8 @@ export async function positions(): Promise<Position[]> {
 const LEADER_DAYS = [1, 7, 30, 3650];
 const LEADER_COUNTS = [1, 3, 5, 10];
 
-/** The best or worst scored calls of a period, ranked by return in the call's own direction. */
-export async function leaderboard(side: string, count: number, days: number, leverage = true): Promise<FeedItem[]> {
+/** The best scored calls of a period, ranked by return in the call's own direction. */
+export async function leaderboard(count: number, days: number, leverage = true): Promise<FeedItem[]> {
   const n = LEADER_COUNTS.includes(count) ? count : 3;
   const window = LEADER_DAYS.includes(days) ? days : 7;
   const picks = await query<{ id: string }>(
@@ -360,8 +360,7 @@ export async function leaderboard(side: string, count: number, days: number, lev
       entries.push(...group.filter((i) => i.id !== pair.long.id && i.id !== pair.short.id));
     } else entries.push(...group);
   }
-  const sign = side === "worst" ? 1 : -1;
-  return entries.sort((a, b) => sign * ((a.returnPct ?? 0) - (b.returnPct ?? 0))).slice(0, n);
+  return entries.sort((a, b) => (b.returnPct ?? 0) - (a.returnPct ?? 0)).slice(0, n);
 }
 
 export async function scorecard() {

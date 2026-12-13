@@ -94,7 +94,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
         case "etf":
           return etfFlows((q.get("asset") ?? "BTC").toUpperCase());
         case "leaders":
-          return leaderboard(q.get("side") ?? "best", Number(q.get("n")) || 3, Number(q.get("days")) || 7, q.get("leverage") !== "off");
+          return leaderboard(Number(q.get("n")) || 3, Number(q.get("days")) || 7, q.get("leverage") !== "off");
         case "positions":
           return positions();
         case "scorecard":

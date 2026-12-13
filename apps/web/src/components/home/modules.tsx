@@ -287,10 +287,6 @@ function Feed() {
 
 // ── Leaderboard ──────────────────────────────────────────────────────────────
 
-const LEADER_SIDES = [
-  { value: "best", label: "Best" },
-  { value: "worst", label: "Worst" },
-];
 const LEADER_COUNTS = ["1", "3", "5", "10"].map((n) => ({ value: n, label: n }));
 const LEADER_PERIODS = [
   { value: "1", label: "24H" },
@@ -338,10 +334,10 @@ function LeaderHero({ item, now }: { item: FeedItem; now: number }) {
   );
 }
 
-/** The best or the worst calls of a period, ranked by how they have done since they were made. */
+/** The best calls of a period, ranked by how they have done since they were made. */
 function Leaderboard() {
-  const [cfg, setCfg] = useConfig("top", { side: "best", n: "3", days: "7", leverage: "on" });
-  const { data, loading, failed } = useModule<FeedItem[]>("leaders", { side: cfg.side, n: cfg.n, days: cfg.days, leverage: cfg.leverage }, 300);
+  const [cfg, setCfg] = useConfig("top", { n: "3", days: "7", leverage: "on" });
+  const { data, loading, failed } = useModule<FeedItem[]>("leaders", { n: cfg.n, days: cfg.days, leverage: cfg.leverage }, 300);
   const lev = cfg.leverage !== "off";
   const now = useNow();
   const rows = data ?? [];
@@ -372,7 +368,7 @@ function Leaderboard() {
       }
     >
       <div className="no-drag sticky top-0 z-10 flex h-[45px] items-center justify-between gap-2 border-b border-line bg-surface px-4">
-        <Segmented size="sm" options={LEADER_SIDES} value={cfg.side} onChange={(side) => setCfg({ side })} />
+        <span className="text-[12.5px] text-muted">Best calls</span>
         <Segmented size="sm" options={LEADER_COUNTS} value={cfg.n} onChange={(n) => setCfg({ n })} />
       </div>
       {loading ? (
@@ -380,12 +376,12 @@ function Leaderboard() {
       ) : rows.length === 0 ? (
         <Empty title="No scored calls in this period">Try a longer period.</Empty>
       ) : cfg.n === "1" ? (
-        <div key={`${cfg.side}${cfg.days}${cfg.leverage}`} className="settle">
+        <div key={`${cfg.days}${cfg.leverage}`} className="settle">
           <LeaderHero item={rows[0]!} now={now} />
         </div>
       ) : (
         // Up to five rows share the module's height, so a short list never leaves a dead band under it.
-        <ol key={`${cfg.side}${cfg.n}${cfg.days}${cfg.leverage}`} className={`settle ${rows.length <= 5 ? "flex h-[calc(100%-45px)] flex-col" : ""}`}>
+        <ol key={`${cfg.n}${cfg.days}${cfg.leverage}`} className={`settle ${rows.length <= 5 ? "flex h-[calc(100%-45px)] flex-col" : ""}`}>
           {rows.map((item, i) => (
             <li key={item.id} className="stagger min-h-[54px] flex-1 border-b border-line last:border-b-0" style={{ "--i": i, maxHeight: 92 } as React.CSSProperties}>
               <button onClick={() => openCall(item.id, item.whoId)} className="row flex h-full w-full items-center gap-2.5 px-4 py-2 text-left">
@@ -1163,7 +1159,7 @@ export function AlertsModule() {
 /** Every module that can be placed on the home screen. Sizes are in grid units (12 columns). */
 export const MODULES: Record<string, ModuleDef> = {
   feed: { title: "Feed", about: "Calls and takes from your sources, Hyperliquid positions included", component: Feed, w: 6, h: 24, minW: 3, minH: 8 },
-  top: { title: "Leaderboard", about: "The best or worst calls of a period: top 1, 3, 5 or 10", component: Leaderboard, w: 3, h: 8, minW: 3, minH: 7 },
+  top: { title: "Leaderboard", about: "The best calls of a period: top 1, 3, 5 or 10", component: Leaderboard, w: 3, h: 8, minW: 3, minH: 7 },
   watchlist: { title: "Watchlist", about: "Live prices for the coins you choose", component: Watchlist, w: 3, h: 12, minW: 2, minH: 5 },
   chart: { title: "Chart", about: "Candles for any asset with your sources' calls marked", component: Chart, w: 6, h: 11, minW: 3, minH: 7 },
   positions: { title: "Trader positions", about: "Open positions of the wallets you track, with net exposure", component: Positions, w: 3, h: 11, minW: 3, minH: 6 },

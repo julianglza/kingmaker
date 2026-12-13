@@ -97,6 +97,20 @@ function Horizon({ used, ran, label, settled }: { used: number; ran: number; lab
 }
 
 // Cool to hot: a passing thought is grey, the author's biggest bet is red-orange.
+/**
+ * The line beside the name. For an account on X it is the @username, which X asks to be a link to
+ * the profile wherever the author is shown; for everything else it is plain text.
+ */
+function RowContext({ item }: { item: FeedItem }) {
+  const handle = item.sourceKind === "x_account" && /^@\w{1,15}$/.test(item.context) ? item.context.slice(1) : null;
+  if (!handle) return <>{item.context}</>;
+  return (
+    <OriginalLink url={`https://x.com/${handle}`} label={`${item.context} on X`}>
+      {item.context}
+    </OriginalLink>
+  );
+}
+
 const CONVICTION = ["#7f8796", "#5aa9e6", "#9d8cff", "#f5a742", "#ff6b4a"];
 const CONVICTION_WORD = ["Passing thought", "Tentative", "Clear view", "Strong", "Highest"];
 
@@ -384,7 +398,7 @@ export function FeedGroup({ items, now, index = 0, openId = null, fresh = false 
           <div className="flex min-w-0 items-baseline gap-1.5">
             <span className="max-w-[62%] shrink-0 truncate text-[14px] font-bold leading-5 text-fg">{head.from.name}</span>
             <span className="min-w-0 truncate text-[13.5px] leading-5 text-faint">
-              {head.context} ·{" "}
+              <RowContext item={head} /> ·{" "}
               <OriginalLink url={head.sourceUrl} platform={head.platform}>
                 <CalledAgo item={head} now={now} />
               </OriginalLink>
@@ -561,7 +575,13 @@ export function FeedRow({
             <div className="flex min-w-0 items-baseline gap-1.5">
               {own ? null : <span className="max-w-[62%] shrink-0 truncate text-[14px] font-bold leading-5 text-fg">{item.from.name}</span>}
               <span className="min-w-0 truncate text-[13.5px] leading-5 text-faint">
-                {own ? (own.label ? `${own.label} · ` : "") : `${item.context} · `}
+                {own ? (
+                  own.label ? `${own.label} · ` : ""
+                ) : (
+                  <>
+                    <RowContext item={item} /> ·{" "}
+                  </>
+                )}
                 <OriginalLink url={item.sourceUrl} platform={item.platform}>
                   <CalledAgo item={item} now={now} />
                 </OriginalLink>

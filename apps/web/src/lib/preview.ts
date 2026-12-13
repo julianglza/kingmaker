@@ -35,8 +35,8 @@ async function build(): Promise<Record<string, unknown>> {
   const [all, trades, week, month, coins, open, global, fear, brief] = await Promise.all([
     feedItems("all", 160),
     feedItems("trades", 60),
-    leaderboard("best", 10, 7, true),
-    leaderboard("best", 10, 30, true),
+    leaderboard(10, 7, true),
+    leaderboard(10, 30, true),
     watchlist(),
     positions(),
     globalMarket().catch(() => null),
