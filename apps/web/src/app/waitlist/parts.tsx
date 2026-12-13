@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { openSignIn } from "@/components/account/open";
+import { loadFresh } from "@/components/account/session";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
 /** The email box. Says the same thing whether or not the address was already on the list. */
@@ -75,7 +75,6 @@ export function SignInLink() {
 }
 
 export function SignOutButton() {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -84,7 +83,7 @@ export function SignOutButton() {
       onClick={async () => {
         setBusy(true);
         await supabaseBrowser().auth.signOut();
-        router.refresh();
+        loadFresh();
       }}
       className="tap h-10 rounded-xl border border-line px-4 text-[13.5px] text-muted hover:bg-raised hover:text-fg disabled:opacity-60"
     >

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mark } from "@/components/nav";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { onOpenSignIn } from "./open";
+import { loadFresh } from "./session";
 import { AutoHeight, Sheet } from "./sheet";
 import { mobileWalletLinks, walletError, watchWallets, type FoundWallet } from "./wallets";
 
@@ -132,7 +133,6 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
   const [wallets, setWallets] = useState<FoundWallet[]>([]);
   const [resendIn, setResendIn] = useState(0);
   const [mobile, setMobile] = useState(false);
-  const router = useRouter();
   const pathname = usePathname();
   const codeInput = useRef<HTMLInputElement>(null);
 
@@ -166,16 +166,13 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
     setOpen(false);
   }, []);
 
-  /** Signed in: a short tick, then the page reloads its data as the new person. */
+  /** Signed in: a short tick, then the page loads again as the new person. */
   const finish = useCallback((method: string) => {
     saveLast(method);
     setStep({ kind: "done" });
     setBusy(null);
-    setTimeout(() => {
-      setOpen(false);
-      router.refresh();
-    }, 750);
-  }, [router]);
+    setTimeout(() => loadFresh(), 750);
+  }, []);
 
   async function google() {
     setBusy("google");

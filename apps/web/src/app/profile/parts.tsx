@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Avatar } from "@/components/account/avatar";
 import { ChainGlyph } from "@/components/account/chain-glyph";
 import { ProfileFields, useHandleCheck } from "@/components/account/profile-fields";
+import { loadFresh } from "@/components/account/session";
 import { Sheet } from "@/components/account/sheet";
 import { GoogleLogo } from "@/components/account/sign-in";
 import { Pill } from "@/components/ui";
@@ -220,7 +221,6 @@ export function SignIn({ methods, google }: { methods: SignInMethod[]; google: b
 
 /** Sign out, and closing the account for good. */
 export function AccountActions({ handle }: { handle: string | null }) {
-  const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -229,8 +229,7 @@ export function AccountActions({ handle }: { handle: string | null }) {
 
   async function signOut() {
     await supabaseBrowser().auth.signOut({ scope: "local" });
-    router.push("/");
-    router.refresh();
+    loadFresh("/");
   }
 
   async function remove() {
@@ -244,8 +243,7 @@ export function AccountActions({ handle }: { handle: string | null }) {
       return;
     }
     await supabaseBrowser().auth.signOut({ scope: "local" }).catch(() => {});
-    router.push("/");
-    router.refresh();
+    loadFresh("/");
   }
 
   return (

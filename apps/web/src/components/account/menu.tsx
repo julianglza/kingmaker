@@ -10,6 +10,7 @@ import type { ViewerSummary } from "@/lib/viewer";
 import { Avatar } from "./avatar";
 import { Onboarding } from "./onboarding";
 import { openSignIn } from "./open";
+import { loadFresh } from "./session";
 import { SignInSheet } from "./sign-in";
 
 const ITEM = "tap flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] text-muted hover:bg-raised hover:text-fg";
@@ -99,7 +100,7 @@ export function AccountMenu({ me }: { me: ViewerSummary }) {
   async function signOut() {
     setOpen(false);
     await supabaseBrowser().auth.signOut();
-    router.refresh();
+    loadFresh();
   }
 
   return (
