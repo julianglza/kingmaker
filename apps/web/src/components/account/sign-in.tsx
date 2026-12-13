@@ -115,9 +115,10 @@ const friendlyAuthError = (message: string, step: "send" | "verify" = "send") =>
 /**
  * The sign-in sheet, mounted once in the layout and opened from anywhere with openSignIn(). Three
  * ways in: Google, a code sent by email, or a wallet signing a message. Signing in makes the
- * account the first time; there is no separate sign-up.
+ * account the first time; there is no separate sign-up. Google is offered only while it is switched
+ * on (`google`); without it the wallet is the main way in.
  */
-export function SignInSheet() {
+export function SignInSheet({ google: withGoogle }: { google: boolean }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
   const [step, setStep] = useState<Step>({ kind: "choose" });
@@ -282,11 +283,13 @@ export function SignInSheet() {
               <h2 className="mt-5 text-[19px] font-semibold tracking-[-0.02em]">Sign in to Kingmaker</h2>
               <p className="mt-1 text-[13.5px] leading-[1.5] text-muted">{reason ?? "Your home, watchlist, wallet and alerts, on every device."}</p>
 
-              <button onClick={google} disabled={busy !== null} className="tap relative mt-6 flex h-10 w-full items-center justify-center gap-2.5 rounded-[10px] bg-fg text-[13.5px] font-medium text-bg hover:opacity-90 disabled:opacity-60">
-                {busy === "google" ? <Spinner /> : <GoogleLogo />}
-                Continue with Google
-                {last === "google" ? <span className="absolute right-2.5">{lastTag}</span> : null}
-              </button>
+              {withGoogle ? (
+                <button onClick={google} disabled={busy !== null} className="tap relative mt-6 flex h-10 w-full items-center justify-center gap-2.5 rounded-[10px] bg-fg text-[13.5px] font-medium text-bg hover:opacity-90 disabled:opacity-60">
+                  {busy === "google" ? <Spinner /> : <GoogleLogo />}
+                  Continue with Google
+                  {last === "google" ? <span className="absolute right-2.5">{lastTag}</span> : null}
+                </button>
+              ) : null}
 
               <button
                 onClick={() => {
@@ -294,7 +297,9 @@ export function SignInSheet() {
                   setStep({ kind: "wallets" });
                 }}
                 disabled={busy !== null}
-                className="tap relative mt-2.5 flex h-10 w-full items-center justify-center gap-2.5 rounded-[10px] border border-line text-[13.5px] font-medium hover:border-line-strong hover:bg-raised/50 disabled:opacity-60"
+                className={`tap relative flex h-10 w-full items-center justify-center gap-2.5 rounded-[10px] text-[13.5px] font-medium disabled:opacity-60 ${
+                  withGoogle ? "mt-2.5 border border-line hover:border-line-strong hover:bg-raised/50" : "mt-6 bg-fg text-bg hover:opacity-90"
+                }`}
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
                   <rect x="1.5" y="3.5" width="13" height="10" rx="2.2" />
@@ -308,7 +313,7 @@ export function SignInSheet() {
                   ) : (
                     walletIcons.map((g, i) => (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img key={g.name} src={g.icon!} alt="" width={18} height={18} className={`rounded-[5px] ring-2 ring-surface ${i > 0 ? "-ml-1.5" : ""}`} />
+                      <img key={g.name} src={g.icon!} alt="" width={18} height={18} className={`rounded-[5px] ring-2 ${withGoogle ? "ring-surface" : "ring-fg"} ${i > 0 ? "-ml-1.5" : ""}`} />
                     ))
                   )}
                 </span>

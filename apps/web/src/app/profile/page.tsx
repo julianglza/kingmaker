@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { SignInCard } from "@/components/account/gate";
 import { Skeleton } from "@/components/ui";
 import { signInMethods, userWallets } from "@/lib/account";
+import { signInOptions } from "@/lib/supabase/options";
 import { canPreview, canSave, isAdmin, ownerOf, viewer } from "@/lib/viewer";
 import { AccountActions, Hero, SignIn, type HeroData } from "./parts";
 import { Portfolio } from "./portfolio";
@@ -12,7 +13,8 @@ export const metadata = { title: "Profile" };
 
 async function Body() {
   const v = await viewer();
-  if (v.kind === "guest") return <SignInCard title="Your profile" body="Sign in with Google, an email code or a wallet. Your home, watchlist, wallet and alerts follow you to every device." />;
+  const { google } = await signInOptions();
+  if (v.kind === "guest") return <SignInCard title="Your profile" body={`Sign in with ${google ? "Google, an email code or a wallet" : "a wallet or an email code"}. Your home, watchlist, wallet and alerts follow you to every device.`} />;
 
   const [wallets, methods] = await Promise.all([userWallets(ownerOf(v)), v.kind === "user" ? signInMethods(v.id) : Promise.resolve([])]);
   const signedWith = wallets.find((w) => w.verified);
@@ -37,7 +39,7 @@ async function Body() {
       <Hero me={hero} />
       {canPreview(v) ? <ViewSwitch previewing={v.previewing} /> : null}
       {canSave(v) ? <Portfolio wallets={wallets} editable /> : null}
-      {v.kind === "user" ? <SignIn methods={methods} /> : null}
+      {v.kind === "user" ? <SignIn methods={methods} google={google} /> : null}
       {v.kind === "user" ? <AccountActions handle={v.profile.handle} /> : null}
     </div>
   );

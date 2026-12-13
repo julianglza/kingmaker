@@ -212,7 +212,7 @@ export function PreviewBar({ me }: { me: ViewerSummary }) {
 }
 
 /** Sheets that belong to the whole app: sign-in, the first-visit step, and a failed sign-in's note. */
-export function AccountLayer({ me }: { me: ViewerSummary }) {
+export function AccountLayer({ me, google }: { me: ViewerSummary; google: boolean }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -228,7 +228,7 @@ export function AccountLayer({ me }: { me: ViewerSummary }) {
   if (me.kind === "local") return null;
   return (
     <>
-      <SignInSheet />
+      <SignInSheet google={google} />
       {me.kind === "user" && !me.onboarded ? <Onboarding me={me} /> : null}
     </>
   );

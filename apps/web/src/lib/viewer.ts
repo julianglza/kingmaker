@@ -45,7 +45,13 @@ export const viewer = cache(async (): Promise<Viewer> => {
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   if (!claims?.sub || claims.role !== "authenticated") return GUEST;
-  const profile = await ensureProfile(claims);
+  // A session can outlive its account for a while: deleted on one device, still signed in on
+  // another. There is no user left to make a profile for, so that visitor is a guest.
+  const profile = await ensureProfile(claims).catch((err: unknown) => {
+    if ((err as { code?: string } | null)?.code === "23503") return null;
+    throw err;
+  });
+  if (!profile) return GUEST;
   const previewing = profile.role === "admin" && (await previewingMember());
   return {
     kind: "user",

@@ -384,7 +384,7 @@ export function Chat({
                           <span className="min-w-0 flex-1 truncate text-[12.5px]">{t.title ?? "Conversation"}</span>
                           <span className="num shrink-0 text-[11px] text-faint">{ago(t.updated_at)}</span>
                         </button>
-                        <button type="button" onClick={() => void remove(t.id)} aria-label="Delete conversation" className="tap mr-1 grid h-6 w-6 place-items-center rounded-md text-faint opacity-0 hover:text-down group-hover:opacity-100 focus-visible:opacity-100">
+                        <button type="button" onClick={() => void remove(t.id)} aria-label="Delete conversation" className="tap mr-1 grid h-6 w-6 place-items-center rounded-md text-faint opacity-0 hover:text-down group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
                           <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M4 4l8 8M12 4l-8 8" /></svg>
                         </button>
                       </li>

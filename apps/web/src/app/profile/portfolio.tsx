@@ -192,7 +192,7 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
                       ) : null}
                     </button>
                     {editable && !w.verified ? (
-                      <button onClick={() => remove(w)} aria-label={`Stop watching ${shortAddress(w.address)}`} className="tap mr-1 grid h-7 w-7 place-items-center rounded-md text-faint opacity-0 hover:text-down group-hover:opacity-100 focus-visible:opacity-100">
+                      <button onClick={() => remove(w)} aria-label={`Stop watching ${shortAddress(w.address)}`} className="tap mr-1 grid h-7 w-7 place-items-center rounded-md text-faint opacity-0 hover:text-down group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
                         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
                           <path d="M4 4l8 8M12 4l-8 8" />
                         </svg>

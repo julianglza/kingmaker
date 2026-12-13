@@ -165,8 +165,11 @@ function MethodIcon({ m }: { m: Pick<SignInMethod, "provider" | "chain"> }) {
   );
 }
 
-/** The ways into this account, and adding Google to one made with a wallet or an email. */
-export function SignIn({ methods }: { methods: SignInMethod[] }) {
+/**
+ * The ways into this account, and adding Google to one made with a wallet or an email (offered only
+ * while Google sign-in is switched on).
+ */
+export function SignIn({ methods, google }: { methods: SignInMethod[]; google: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const hasGoogle = methods.some((m) => m.provider === "google");
@@ -198,7 +201,7 @@ export function SignIn({ methods }: { methods: SignInMethod[] }) {
             </span>
           </li>
         ))}
-        {!hasGoogle ? (
+        {google && !hasGoogle ? (
           <li className={row}>
             <MethodIcon m={{ provider: "google" }} />
             <span className="min-w-0 flex-1 leading-tight">

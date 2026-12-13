@@ -1,7 +1,7 @@
-import { getDb } from "@/lib/db";
+import { getDb, query } from "@/lib/db";
 import { canSave, ownerOf, viewer } from "@/lib/viewer";
 import { hiddenSources } from "@/lib/visibility";
-import { networkOf, readWallet } from "@/lib/wallet";
+import { MAX_WALLETS, networkOf, readWallet } from "@/lib/wallet";
 import { publicMessage } from "@/lib/errors";
 import { tooMany } from "@/lib/rate";
 
@@ -18,9 +18,17 @@ async function read(request: Request, raw: string, save: boolean) {
   // EVM addresses are case-insensitive; one spelling keeps a wallet from being saved twice.
   const address = network === "ethereum" ? raw.toLowerCase() : raw;
   try {
-    const result = await readWallet(address, await hiddenSources());
     const v = await viewer();
-    if (save && canSave(v)) {
+    const keep = save && canSave(v);
+    if (keep) {
+      // Holdings are read from this many wallets and no more, so a wallet saved past it would never show.
+      const saved = await query<{ address: string }>(`select address from wallets where user_id is not distinct from $1`, [ownerOf(v)]);
+      if (saved.length >= MAX_WALLETS && !saved.some((w) => w.address.toLowerCase() === address.toLowerCase())) {
+        return Response.json({ error: `You can keep up to ${MAX_WALLETS} wallets. Remove one to add another.` }, { status: 409 });
+      }
+    }
+    const result = await readWallet(address, await hiddenSources());
+    if (keep) {
       await (await getDb()).tx(async (q) => {
         // A wallet used to sign in may be saved in checksum case: match it either way.
         await q.query(

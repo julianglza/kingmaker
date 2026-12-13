@@ -227,14 +227,17 @@ export interface Portfolio {
   failed: string[];
 }
 
+/** How many wallets a person can keep: every one of them is read each time their holdings are shown. */
+export const MAX_WALLETS = 5;
+
 /**
- * Everything a person holds across their saved wallets (up to five), merged by coin so the same
+ * Everything a person holds across their saved wallets (up to MAX_WALLETS), merged by coin so the same
  * token on two chains or in two wallets is one position. Used by the brief and the research agent.
  */
 export async function readPortfolio(owner: string | null): Promise<Portfolio> {
   const rows = await query<{ address: string; network: WalletNetwork }>(
-    `select address, network from wallets where user_id is not distinct from $1 and network in ('solana', 'ethereum') order by is_primary desc, created_at desc limit 5`,
-    [owner],
+    `select address, network from wallets where user_id is not distinct from $1 and network in ('solana', 'ethereum') order by is_primary desc, created_at desc limit $2`,
+    [owner, MAX_WALLETS],
   );
   const reads = await Promise.allSettled(rows.map((w) => (w.network === "solana" ? solanaHoldings(w.address) : evmHoldings(w.address))));
   const merged = new Map<string, Token>();

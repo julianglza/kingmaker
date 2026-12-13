@@ -11,7 +11,7 @@ vi.mock('../src/lib/db', () => ({
   query: async (text: string, params?: unknown[]) => (await db.query(text, params)).rows,
 }));
 
-const { ensureProfile, readHome, saveHome, signInWallet, deleteAccount, userWallets } = await import('../src/lib/account');
+const { ensureProfile, readHome, saveHome, signInWallet, deleteAccount, userWallets, updateProfile, handleTaken, inviteFromWaitlist, setAccess } = await import('../src/lib/account');
 const { randomName } = await import('../src/lib/identity');
 
 const MIGRATIONS = path.resolve(import.meta.dirname, '../../../supabase/migrations');
@@ -125,5 +125,61 @@ describe('deleteAccount', () => {
     // The only admin stays even when alone: with none left, the next sign-up would become the admin.
     expect(await deleteAccount(A)).toMatchObject({ ok: false });
     expect((await db.query(`select count(*)::int as n from profiles where role = 'admin'`)).rows[0]).toEqual({ n: 1 });
+  });
+});
+
+describe('the waitlist', () => {
+  it('lets an invited address straight in, and an account already waiting once it is invited', async () => {
+    await user(A, 'ana@example.com');
+    await ensureProfile({ sub: A, email: 'ana@example.com' });
+    await db.query(`insert into waitlist (email, invited_at) values ('Bea@Example.com', now()), ('cy@example.com', null)`);
+
+    await user(B, 'bea@example.com');
+    expect(await ensureProfile({ sub: B, email: 'bea@example.com' })).toMatchObject({ role: 'member', access: 'active' });
+
+    const C = '33333333-3333-4333-8333-333333333333';
+    await user(C, 'cy@example.com');
+    expect((await ensureProfile({ sub: C, email: 'cy@example.com' })).access).toBe('waitlist');
+    const { rows } = await db.query<{ id: string }>(`select id::text as id from waitlist where email = 'cy@example.com'`);
+    await inviteFromWaitlist(rows[0]!.id);
+    expect((await ensureProfile({ sub: C, email: 'cy@example.com' })).access).toBe('active');
+  });
+
+  it('never takes the admin off: access changes only apply to members', async () => {
+    await user(A);
+    await ensureProfile({ sub: A });
+    await setAccess(A, 'waitlist');
+    expect((await ensureProfile({ sub: A })).access).toBe('active');
+  });
+});
+
+describe('updateProfile', () => {
+  it('finishes the first-visit step once and keeps handles unique whatever their case', async () => {
+    await user(A);
+    await user(B);
+    await ensureProfile({ sub: A });
+    await ensureProfile({ sub: B });
+
+    await updateProfile(A, { displayName: 'Ana', handle: 'ana', onboard: true });
+    const first = await ensureProfile({ sub: A });
+    expect(first).toMatchObject({ displayName: 'Ana', handle: 'ana' });
+    expect(first.onboardedAt).not.toBeNull();
+    await updateProfile(A, { displayName: 'Ana Lima' });
+    expect((await ensureProfile({ sub: A })).onboardedAt).toBe(first.onboardedAt);
+
+    expect(await handleTaken('ANA', B)).toBe(true);
+    expect(await handleTaken('ana', A)).toBe(false);
+    await expect(updateProfile(B, { handle: 'Ana' })).rejects.toThrow();
+  });
+});
+
+describe('a session that outlives its account', () => {
+  it('fails to make a profile with a foreign-key error, which the viewer reads as signed out', async () => {
+    await user(A);
+    await ensureProfile({ sub: A });
+    await user(B);
+    await ensureProfile({ sub: B });
+    expect(await deleteAccount(B)).toEqual({ ok: true });
+    await expect(ensureProfile({ sub: B })).rejects.toMatchObject({ code: '23503' });
   });
 });

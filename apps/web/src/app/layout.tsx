@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AccountLayer, AccountMenu, PreviewBar } from "@/components/account/menu";
 import { Mark, Nav } from "@/components/nav";
+import { signInOptions } from "@/lib/supabase/options";
 import { summarize, viewer } from "@/lib/viewer";
 import "./globals.css";
 
@@ -26,7 +27,8 @@ async function Account() {
 }
 
 async function Layer() {
-  return <AccountLayer me={summarize(await viewer())} />;
+  const me = summarize(await viewer());
+  return <AccountLayer me={me} google={(await signInOptions()).google} />;
 }
 
 async function Preview() {
