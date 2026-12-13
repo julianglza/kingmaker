@@ -7,7 +7,10 @@ const BASE = "https://pro-api.coingecko.com/api/v3";
 
 let blockedUntil = 0;
 
-/** One CoinGecko request, counted against the same credit budget the worker uses. */
+/**
+ * One CoinGecko request, counted against the same credit budget the worker uses. Null when it fails
+ * for any reason: no key, over budget, an error, or no answer within eight seconds.
+ */
 export async function cg<T>(operation: string, path: string, params: Record<string, string> = {}): Promise<T | null> {
   const key = process.env.COINGECKO_API_KEY;
   if (!key) return null;
@@ -19,11 +22,12 @@ export async function cg<T>(operation: string, path: string, params: Record<stri
   // one round trip instead of two. Over the limit, the answer is thrown away: one credit at most.
   const [denied, res] = await Promise.all([
     getDb().then((db) => chargeQuick(db, "coingecko", operation, 1, {}, { path, from: "web" })),
-    fetch(url, { headers: { "x-cg-pro-api-key": key, accept: "application/json" } }).catch(() => null),
+    fetch(url, { headers: { "x-cg-pro-api-key": key, accept: "application/json" }, signal: AbortSignal.timeout(8000) }).catch(() => null),
   ]);
   if (denied) blockedUntil = Date.now() + 60_000;
   if (denied || !res?.ok) return null;
-  return (await res.json()) as T;
+  // The time limit also covers reading the body, which can stall after the headers arrive.
+  return (await res.json().catch(() => null)) as T | null;
 }
 
 export interface Market {
@@ -109,7 +113,7 @@ function seriesLife(days: number) {
 }
 
 /** A request that failed (or was refused by the budget) is tried again soon, not kept. */
-const FAILED = { stale: 30, revalidate: 30, expire: 60 };
+export const FAILED = { stale: 30, revalidate: 30, expire: 60 };
 
 /** Total crypto market cap over time, for takes about the market as a whole. Same cadence as `history`. */
 export async function marketCapHistory(days: number): Promise<Candle[]> {
@@ -181,18 +185,31 @@ export interface WalletToken {
   priceUsd: number | null;
 }
 
-/** Prices and names for Solana token mints, from CoinGecko's onchain data. */
-export async function solanaTokens(mints: string[]): Promise<Map<string, { symbol: string; name: string; priceUsd: number | null; image: string | null; coingeckoId: string | null }>> {
-  const out = new Map<string, { symbol: string; name: string; priceUsd: number | null; image: string | null; coingeckoId: string | null }>();
+export interface SolanaToken {
+  symbol: string;
+  name: string;
+  priceUsd: number | null;
+  /** Dollars of this token sitting in all its pools: how much money stands behind the price. */
+  liquidityUsd: number | null;
+  image: string | null;
+  coingeckoId: string | null;
+}
+
+/** Prices, names and pool liquidity for Solana token mints, from CoinGecko's onchain data. */
+export async function solanaTokens(mints: string[]): Promise<Map<string, SolanaToken>> {
+  const out = new Map<string, SolanaToken>();
+  const dollars = (v: string | null | undefined) => (v && Number.isFinite(Number(v)) ? Number(v) : null);
   for (let i = 0; i < mints.length; i += 30) {
     const batch = mints.slice(i, i + 30);
-    const data = await cg<{ data?: { attributes: { address: string; symbol: string; name: string; price_usd?: string | null; image_url?: string | null; coingecko_coin_id?: string | null } }[] }>(
+    const data = await cg<{
+      data?: { attributes: { address: string; symbol: string; name: string; price_usd?: string | null; total_reserve_in_usd?: string | null; image_url?: string | null; coingecko_coin_id?: string | null } }[];
+    }>(
       "solana_tokens",
       `/onchain/networks/solana/tokens/multi/${batch.join(",")}`,
     );
     for (const { attributes: a } of data?.data ?? []) {
       const image = a.image_url && !a.image_url.includes("missing") ? a.image_url : null;
-      out.set(a.address, { symbol: a.symbol, name: a.name, priceUsd: a.price_usd ? Number(a.price_usd) : null, image, coingeckoId: a.coingecko_coin_id ?? null });
+      out.set(a.address, { symbol: a.symbol, name: a.name, priceUsd: a.price_usd ? Number(a.price_usd) : null, liquidityUsd: dollars(a.total_reserve_in_usd), image, coingeckoId: a.coingecko_coin_id ?? null });
     }
   }
   return out;

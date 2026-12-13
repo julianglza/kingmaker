@@ -447,6 +447,7 @@ function HoldingsModule() {
           <p className="mt-1.5 text-[11.5px] text-faint">
             {data.wallets} wallet{data.wallets === 1 ? "" : "s"}
             {data.failed ? <span className="text-warn"> · {data.failed} couldn&apos;t be read</span> : null}
+            {data.failedNetworks?.length ? <span className="text-warn"> · without {data.failedNetworks.join(", ")}</span> : null}
           </p>
           {/* How the portfolio splits: one segment per holding, stablecoins in grey. */}
           <div className="mt-2.5 flex h-1.5 gap-px overflow-hidden rounded-full bg-hover">

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatedNumber } from "@/components/animated-number";
 import { ChainGlyph } from "@/components/account/chain-glyph";
+import { walletDeclined, watchWallets, type FoundWallet } from "@/components/account/wallets";
 import { Pill, Skeleton } from "@/components/ui";
 import type { WalletRow } from "@/lib/account";
 import { pct, tone } from "@/lib/format";
@@ -35,6 +36,8 @@ interface Result {
   network?: "solana" | "ethereum";
   tokens: Token[];
   calls: Call[];
+  /** Networks that could not be read just now; the rest of the wallet is shown. */
+  failed?: string[];
 }
 
 const CHAIN_NAMES: Record<string, string> = { base: "Base", arbitrum: "Arbitrum", optimism: "Optimism", bsc: "BNB Chain" };
@@ -58,34 +61,54 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
   const router = useRouter();
   const solana = wallets.filter((w) => w.network === "solana" || w.network === "ethereum");
   const primary = solana.find((w) => w.is_primary) ?? solana[0] ?? null;
-  const chainOf = (a: string | null) => (a?.startsWith("0x") ? "ethereum" : "solana") as "solana" | "ethereum";
+  const chainOf = (a: string | null) => (a?.startsWith("0x") || a?.toLowerCase().endsWith(".eth") ? "ethereum" : "solana") as "solana" | "ethereum";
   const [address, setAddress] = useState<string | null>(primary?.address ?? null);
   const [data, setData] = useState<Result | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(solana.length === 0);
   const [draft, setDraft] = useState("");
+  // The wallet asked for last, so a read that failed can be tried again.
+  const [asked, setAsked] = useState<string | null>(null);
+  // Each read gets a number; the answer to one that has been overtaken is ignored.
+  const reads = useRef(0);
+  // Choosing among the wallets in this browser, and the one being asked for its address.
+  const [picking, setPicking] = useState(false);
+  const [found, setFound] = useState<FoundWallet[]>([]);
+  const [connecting, setConnecting] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [openToken, setOpenToken] = useState<string | null>(null);
   const menuBox = useRef<HTMLDivElement>(null);
 
   async function load(value: string) {
+    const id = ++reads.current;
     setLoading(true);
     setError(null);
+    setAsked(value.trim());
     try {
       const res = await fetch("/api/wallet", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address: value.trim() }) });
-      const body = await res.json();
+      const body = await res.json().catch(() => ({}));
+      if (id !== reads.current) return false;
       if (!res.ok) throw new Error(body.error ?? "Couldn't read that wallet.");
       setData(body as Result);
-      setAddress(value.trim());
+      // A name (.sol, .eth) comes back as the address it stands for.
+      setAddress((body as Result).address ?? value.trim());
+      setAsked(null);
       return true;
     } catch (err) {
+      if (id !== reads.current) return false;
       setError(err instanceof Error ? err.message : "Couldn't read that wallet.");
       return false;
     } finally {
-      setLoading(false);
+      if (id === reads.current) setLoading(false);
     }
   }
+
+  // The wallets in this browser are looked for while the add box is open, so the list is ready.
+  useEffect(() => {
+    if (!adding) return;
+    return watchWallets(setFound);
+  }, [adding]);
 
   useEffect(() => {
     if (address) void load(address);
@@ -105,7 +128,8 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
 
   async function choose(w: WalletRow) {
     setMenu(false);
-    if (same(w.address, address)) return;
+    // Already on screen. After a read that failed there is nothing on screen, and picking it reads again.
+    if (same(w.address, address) && data) return;
     setData(null);
     // Reading a wallet makes it the one shown here; the Holdings module shows every saved wallet merged.
     if (await load(w.address)) router.refresh();
@@ -113,7 +137,11 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
 
   async function remove(w: WalletRow) {
     setMenu(false);
-    await fetch(`/api/account/wallets?id=${w.id}`, { method: "DELETE" });
+    const res = await fetch(`/api/account/wallets?id=${w.id}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) {
+      setError("Couldn't remove that wallet. Try again.");
+      return;
+    }
     if (same(w.address, address)) {
       // The wallet on screen is gone: show the next one, or the box to add one when none is left.
       setData(null);
@@ -128,29 +156,22 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
   async function watch(value: string) {
     if (await load(value)) {
       setAdding(false);
+      setPicking(false);
       setDraft("");
       router.refresh();
     }
   }
 
-  /** Reads the address from a Solana or EVM wallet in the browser. Nothing is signed. */
-  async function fromBrowserWallet() {
-    const w = window as unknown as {
-      phantom?: { solana?: { connect: () => Promise<{ publicKey: { toString(): string } }> } };
-      solana?: { connect: () => Promise<{ publicKey: { toString(): string } }> };
-      ethereum?: { request: (args: { method: string }) => Promise<string[]> };
-    };
-    const provider = w.phantom?.solana ?? w.solana;
+  /** Reads the address from a wallet in this browser and watches it. The wallet connects; nothing is signed. */
+  async function fromWallet(w: FoundWallet) {
+    setConnecting(w.id);
+    setError(null);
     try {
-      if (provider) {
-        const { publicKey } = await provider.connect();
-        await watch(publicKey.toString());
-      } else if (w.ethereum) {
-        const [account] = await w.ethereum.request({ method: "eth_requestAccounts" });
-        if (account) await watch(account);
-      } else setError("No wallet in this browser. Paste an address instead.");
-    } catch {
-      setError("The wallet didn't connect.");
+      await watch(await w.address());
+    } catch (err) {
+      setError(walletDeclined(err) ? `You cancelled in ${w.name}.` : `${w.name} didn't connect. Unlock it and try again, or paste the address.`);
+    } finally {
+      setConnecting(null);
     }
   }
 
@@ -179,13 +200,13 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
               <div className="rise panel floating absolute right-0 top-10 z-30 w-[260px] p-1.5 shadow-[0_20px_60px_-12px_rgb(0_0_0/0.65)]" role="menu">
                 {solana.map((w) => (
                   <div key={w.id} className="group flex items-center rounded-lg hover:bg-raised">
-                    <button role="menuitemradio" aria-checked={w.address === address} onClick={() => choose(w)} className="flex h-10 min-w-0 flex-1 items-center gap-2.5 px-2.5 text-left">
+                    <button role="menuitemradio" aria-checked={same(w.address, address)} onClick={() => choose(w)} className="flex h-10 min-w-0 flex-1 items-center gap-2.5 px-2.5 text-left">
                       <ChainGlyph chain={w.network} size={14} />
                       <span className="min-w-0 flex-1 leading-tight">
                         <span className="num block truncate text-[12.5px]">{shortAddress(w.address)}</span>
                         <span className="block text-[11px] text-faint">{w.verified ? "Signed in with" : "Watched"}</span>
                       </span>
-                      {w.address === address ? (
+                      {same(w.address, address) ? (
                         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-fg" aria-hidden>
                           <path d="M3.5 8.5l3 3 6-7" />
                         </svg>
@@ -231,7 +252,7 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Paste a Solana or EVM address"
+                placeholder="Address, or a .sol or .eth name"
                 spellCheck={false}
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -243,7 +264,7 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
             <button type="submit" disabled={!draft.trim() || loading} className="tap h-9 rounded-[10px] bg-fg px-3.5 text-[12.5px] font-medium text-bg hover:opacity-90 disabled:opacity-40">
               {loading && draft ? "Reading…" : "Add"}
             </button>
-            <button type="button" onClick={fromBrowserWallet} className="tap h-9 rounded-[10px] border border-line px-3.5 text-[12.5px] hover:border-line-strong">
+            <button type="button" onClick={() => setPicking((p) => !p)} aria-expanded={picking} className={`tap h-9 rounded-[10px] border px-3.5 text-[12.5px] hover:border-line-strong ${picking ? "border-line-strong bg-raised" : "border-line"}`}>
               Use my wallet
             </button>
             {solana.length > 0 ? (
@@ -252,10 +273,46 @@ export function Portfolio({ wallets, editable }: { wallets: WalletRow[]; editabl
               </button>
             ) : null}
           </form>
+          {/* The wallets found in this browser, one per chain each can share an address on. */}
+          <div className="expand" data-open={picking}>
+            <div>
+              <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+                {found.length === 0 ? (
+                  <p className="text-[12.5px] text-muted">No wallet found in this browser. Paste an address instead.</p>
+                ) : (
+                  found.map((w) => (
+                    <button key={w.id} type="button" disabled={connecting !== null} onClick={() => fromWallet(w)} className="tap flex h-9 items-center gap-2 rounded-[10px] border border-line px-3 text-[12.5px] hover:border-line-strong disabled:opacity-50">
+                      {w.icon ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={w.icon} alt="" width={16} height={16} className="rounded-[4px]" />
+                      ) : null}
+                      {w.name}
+                      <ChainGlyph chain={w.chain} size={12} />
+                      {connecting === w.id ? <span className="text-faint">Connecting…</span> : null}
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      {error ? <p className="step-in px-4 pt-3 text-[12.5px] text-down">{error}</p> : null}
+      {error ? (
+        <p className="step-in flex flex-wrap items-center gap-x-2 px-4 pt-3 text-[12.5px] text-down">
+          {error}
+          {asked && !loading && !adding ? (
+            <button type="button" onClick={() => load(asked)} className="font-medium text-fg hover:underline">
+              Try again
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      {data?.failed && data.failed.length > 0 ? (
+        <p className="px-4 pt-3 text-[12.5px] text-muted">
+          {data.failed.join(", ")} couldn&apos;t be read just now, so {data.failed.length === 1 ? "it is" : "they are"} left out of the total.
+        </p>
+      ) : null}
 
       {!address && !adding ? null : loading && !data ? (
         <div className="p-4">

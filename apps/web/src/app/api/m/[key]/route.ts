@@ -12,7 +12,7 @@ import { briefGist } from "@/lib/brief-gist";
 import { assetSides, confluenceBoard, confluenceOverview, type ConfluenceRank } from "@/lib/confluence";
 import { isUuid } from "@/lib/sources";
 import { hiddenSources } from "@/lib/visibility";
-import { tooMany } from "@/lib/rate";
+import { accountKey, tooMany, tooManyFor } from "@/lib/rate";
 import { shared } from "@/lib/shared";
 
 const CONFLUENCE_HOURS = [24, 168];
@@ -33,6 +33,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
   // Each new search term or chart is a paid lookup: one caller cannot run through the day's budget.
   const slow = key === "search" ? tooMany(request, "search", 60) : key === "chart" || key === "coin" ? tooMany(request, "chart", 180) : null;
   if (slow) return slow;
+  if (key === "holdings") {
+    // The board reads every wallet an account has saved, so each account can only ask so often.
+    // A guest has no wallets to read and is not counted.
+    const v = await viewer();
+    const often = v.kind === "guest" ? null : tooManyFor(accountKey(ownerOf(v)), "holdings", 30);
+    if (often) return often;
+  }
   const q = new URL(request.url).searchParams;
   try {
     const read = async () => {

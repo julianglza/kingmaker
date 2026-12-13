@@ -33,6 +33,8 @@ export interface HoldingsBoard {
   canSave: boolean;
   wallets: number;
   failed: number;
+  /** Networks that could not be read in a wallet that was otherwise read; their tokens are missing from the total. */
+  failedNetworks: string[];
   totalUsd: number;
   /** How much the portfolio moved in 24 hours, in dollars, from each holding's own change. */
   change24hUsd: number | null;
@@ -84,6 +86,7 @@ export async function holdingsBoard(owner: string | null, canSave: boolean): Pro
     canSave,
     wallets: portfolio.wallets.length,
     failed: portfolio.failed.length,
+    failedNetworks: portfolio.failedNetworks ?? [],
     totalUsd: total,
     change24hUsd: known ? moved : null,
     stablesUsd: portfolio.tokens.filter((t) => t.stable).reduce((n, t) => n + (t.valueUsd ?? 0), 0),
