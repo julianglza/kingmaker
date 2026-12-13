@@ -301,31 +301,24 @@ function CallLine({ item, rank }: { item: FeedItem; rank: number }) {
   );
 }
 
-/** The calls of the last 30 days that have done best and worst since they were made. */
+/** The ten calls of the last 30 days that have done best since they were made. Best only: nobody is ranked by their losses. */
 function CallsPanel() {
-  const { data: best, loading: bestLoading } = useModule<FeedItem[]>("leaders", { side: "best", n: "5", days: "30" }, 300);
-  const { data: worst, loading: worstLoading } = useModule<FeedItem[]>("leaders", { side: "worst", n: "5", days: "30" }, 300);
+  const { data, loading } = useModule<FeedItem[]>("leaders", { n: "10", days: "30" }, 300);
+  const rows = data ?? [];
   return (
-    <Panel title="Calls this month" aside={<Chip>30d</Chip>}>
-      <div className="grid border-t border-line md:grid-cols-2 md:divide-x md:divide-line">
-        {(
-          [
-            ["Paying off", best, bestLoading],
-            ["Going wrong", worst, worstLoading],
-          ] as const
-        ).map(([title, rows, loading]) => (
-          <div key={title} className="@container min-w-0 py-2">
-            <p className="label px-4 pb-1 pt-1">{title}</p>
-            {loading ? (
-              <Skeleton rows={5} height={52} shape="people" />
-            ) : (rows ?? []).length === 0 ? (
-              <p className="px-4 py-2 text-[12.5px] text-faint">No scored calls yet</p>
-            ) : (
-              rows!.map((item, i) => <CallLine key={item.id} item={item} rank={i + 1} />)
-            )}
-          </div>
-        ))}
-      </div>
+    <Panel title="Calls paying off this month" aside={<Chip>30d</Chip>}>
+      {!loading && rows.length === 0 ? (
+        <p className="border-t border-line px-4 py-4 text-[12.5px] text-faint">No scored calls yet</p>
+      ) : (
+        <div className="grid border-t border-line md:grid-cols-2 md:divide-x md:divide-line">
+          {/* Ranks 1 to 5 on the left, 6 to 10 on the right; on a phone they run on as one list. */}
+          {[0, 5].map((from) => (
+            <div key={from} className={`@container min-w-0 ${from === 0 ? "pt-2 md:pb-2" : "pb-2 md:pt-2"}`}>
+              {loading ? <Skeleton rows={5} height={52} shape="people" /> : rows.slice(from, from + 5).map((item, i) => <CallLine key={item.id} item={item} rank={from + i + 1} />)}
+            </div>
+          ))}
+        </div>
+      )}
       <Link href="/" className="tap flex h-10 w-full items-center justify-center border-t border-line text-[12.5px] text-muted hover:bg-hover hover:text-fg">
         Open the feed
       </Link>
