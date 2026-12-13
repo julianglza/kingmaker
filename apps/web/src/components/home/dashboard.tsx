@@ -264,29 +264,62 @@ export function Dashboard({ initial, account }: { initial: HomeState | null; acc
     return () => window.removeEventListener("resize", measure);
   }, [containerRef, mounted]);
 
-  // A layout edited on this device but not yet saved to the server wins on reload.
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(store);
-      if (!raw) return;
-      const local = JSON.parse(raw) as HomeState;
-      const saved = clean(local.layout);
-      if (saved.length > 0) setLayout(saved);
-      if (local.config) setConfigState(local.config);
-    } catch {
-      // Private browsing or blocked storage: the server copy is used.
-    }
-  }, [store]);
-
+  /**
+   * Keep the arrangement in the browser, and for someone who saves, send it to the server. Once the
+   * server has it, the browser's copy is cleared: the server's is what every device reads, and a
+   * copy left behind here would later be mistaken for a newer edit and undo changes made elsewhere.
+   * A visitor has only the browser's copy.
+   */
   const persist = useCallback((remote: boolean) => {
     const state = latest.current;
     try {
-      localStorage.setItem(store, JSON.stringify(state));
+      localStorage.setItem(store, JSON.stringify({ ...state, at: Date.now() }));
     } catch {
       // ignore
     }
-    if (remote && saves) void fetch("/api/layout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(state) }).catch(() => {});
+    if (!remote || !saves) return;
+    const sent = JSON.stringify(state);
+    void fetch("/api/layout", { method: "POST", headers: { "content-type": "application/json" }, body: sent })
+      .then((res) => {
+        // Unless it has been edited again since: that edit is on its way in a later request.
+        if (res.ok && JSON.stringify(latest.current) === sent) localStorage.removeItem(store);
+      })
+      .catch(() => {});
   }, [store, saves]);
+
+  /**
+   * What the browser holds from before this visit. For a visitor it is their arrangement. For
+   * someone who saves it is an edit that never reached the server (the tab closed first): it is
+   * shown and sent now. On a first sign-in with nothing saved yet, what the person arranged as a
+   * visitor comes with them.
+   */
+  useEffect(() => {
+    try {
+      let raw = localStorage.getItem(store);
+      const adopting = !raw && saves && account !== "local" && initial === null;
+      if (adopting) raw = localStorage.getItem(`${STORE}.guest`);
+      if (!raw) return;
+      const local = JSON.parse(raw) as HomeState & { at?: number };
+      // A copy with no time on it was written before copies were cleared on saving, so the server
+      // already has it, or something newer from another device.
+      if (saves && !adopting && typeof local.at !== "number") {
+        localStorage.removeItem(store);
+        return;
+      }
+      const saved = clean(local.layout);
+      const next = { layout: saved.length > 0 ? saved : latest.current.layout, config: local.config ?? latest.current.config };
+      setLayout(next.layout);
+      setConfigState(next.config);
+      if (!saves) return;
+      latest.current = next;
+      if (adopting) localStorage.removeItem(`${STORE}.guest`);
+      setTimeout(() => persist(true), 0);
+    } catch {
+      // Private browsing or blocked storage: the server copy is used.
+    }
+    // Runs once per account: the grid is keyed by it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store]);
 
   const setConfig = useCallback(
     (key: string, patch: Record<string, string>) => {
