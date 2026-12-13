@@ -173,7 +173,8 @@ export async function readPosts(ctx: Ctx, opts: { days?: number; limit?: number 
     const byPost = new Map(result.output.reads.map((r) => [Math.round(r.post), r.read.trim()]));
     for (const [index, post] of batch.entries()) {
       const read = byPost.get(index + 1) ?? '';
-      await ctx.db.query(`update items set analysis = $2, analysis_at = $3, analysis_model = $4 where id = $1`, [post.id, read, ctx.now().toISOString(), READ_MODEL]);
+      // Not written to a post that was removed while the model was reading it.
+      await ctx.db.query(`update items set analysis = $2, analysis_at = $3, analysis_model = $4 where id = $1 and content_status = 'ready'`, [post.id, read, ctx.now().toISOString(), READ_MODEL]);
       stats.posts++;
       if (read) stats.written++;
       else stats.empty++;

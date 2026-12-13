@@ -858,6 +858,9 @@ async function runCall(
       continue;
     }
     await ctx.db.tx(async (q) => {
+      // A post removed while the model was reading it stays removed: nothing is saved for it.
+      const kept = await q.query(`select 1 from items where id = $1 and content_status = 'ready' for update`, [item.id]);
+      if (kept.rows.length === 0) return;
       const row = await q.query<{ id: string }>(
         `insert into extractions (item_id, model, prompt_version, status, input_tokens, output_tokens, cost_usd, output)
          values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb) returning id`,

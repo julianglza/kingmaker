@@ -74,7 +74,8 @@ interface XListPostsResponse {
   meta?: { next_token?: string; result_count?: number };
 }
 
-async function xGet<T>(ctx: Ctx, path: string, params: Record<string, string | undefined>): Promise<T> {
+/** One authenticated GET against the X API. Reserve its cost against the budget before calling. */
+export async function xGet<T>(ctx: Ctx, path: string, params: Record<string, string | undefined>): Promise<T> {
   const token = ctx.env.X_BEARER_TOKEN;
   if (!token) throw new Error('X_BEARER_TOKEN is not set');
   const url = new URL(API + path);
@@ -89,7 +90,7 @@ async function xGet<T>(ctx: Ctx, path: string, params: Record<string, string | u
  * earlier in the same UTC day, so posts we stored or re-read today are free. X calls this a soft
  * guarantee; set X_ASSUME_BILLING_DEDUPE=false to count every returned post instead.
  */
-async function countBillable(ctx: Ctx, ids: string[]): Promise<number> {
+export async function countBillable(ctx: Ctx, ids: string[]): Promise<number> {
   if (ids.length === 0) return 0;
   if (ctx.env.X_ASSUME_BILLING_DEDUPE === 'false') return ids.length;
   const { dayStart } = periodBounds(ctx.now(), 1);

@@ -5,6 +5,7 @@ import { extractPending } from './extract/extract';
 import { readPosts } from './extract/read';
 import { syncSourcePictures } from './avatars';
 import { processTranscripts } from './ingest/transcripts';
+import { keepXPostsFresh } from './ingest/x-fresh';
 import { claimDueFeed, listEnabledFeeds, runFeed } from './runner';
 import { markSignals } from './signals/mark';
 import { priceSignals } from './signals/price';
@@ -190,6 +191,7 @@ async function automaticOn(ctx: Ctx): Promise<boolean> {
  * The hosted worker: every `everyMs` one pass over whatever is due (each source on its own
  * interval), the same pass the app's Refresh runs; and at once, a full refresh whenever someone
  * asks for one in the app. The admin's automatic switch in the app pauses the scheduled passes.
+ * Beside them, stored X posts are checked against X about once a day each (see ingest/x-fresh.ts).
  */
 export async function serveLoop(ctx: Ctx, opts: { signal: AbortSignal; everyMs?: number; checkMs?: number }): Promise<void> {
   const everyMs = opts.everyMs ?? 60_000;
@@ -199,6 +201,9 @@ export async function serveLoop(ctx: Ctx, opts: { signal: AbortSignal; everyMs?:
       const timer = setTimeout(resolve, ms);
       opts.signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
     });
+  // Checking that stored X posts are still on X runs beside the passes, so it never holds one up.
+  // It keeps running while the automatic passes are switched off: a post deleted on X has to go either way.
+  const fresh = keepXPostsFresh(ctx, { signal: opts.signal });
   let nextPass = 0;
   while (!opts.signal.aborted) {
     try {
@@ -215,4 +220,5 @@ export async function serveLoop(ctx: Ctx, opts: { signal: AbortSignal; everyMs?:
     // Look for a request every few seconds, so the button answers quickly between passes.
     await sleep(checkMs);
   }
+  await fresh;
 }

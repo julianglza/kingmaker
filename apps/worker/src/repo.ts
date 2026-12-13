@@ -83,7 +83,11 @@ export interface ItemInput {
   extractionStatus?: 'pending' | 'skipped';
 }
 
-/** Insert an item once. A repeat sighting only refreshes its metrics and last-read time. */
+/**
+ * Insert an item once. A repeat sighting only refreshes its metrics and last-read time. An item
+ * whose content is gone (content_status 'unavailable', which is how a removed X post is kept)
+ * does not get its metrics back either: its row stays so that seeing it again stores nothing.
+ */
 export async function upsertItem(
   q: Queryable,
   item: ItemInput,
@@ -96,7 +100,8 @@ export async function upsertItem(
                         content_next_attempt_at, extraction_status, ingested_at, last_read_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15, $16, $17, $18, $19, $19)
      on conflict (platform, external_id) do update
-       set metrics = excluded.metrics, last_read_at = excluded.last_read_at
+       set metrics = case when items.content_status = 'unavailable' then items.metrics else excluded.metrics end,
+           last_read_at = excluded.last_read_at
      returning id, (xmax = 0) as inserted`,
     [
       item.platform,

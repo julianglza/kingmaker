@@ -9,6 +9,7 @@ import { ingestHyperdash } from './ingest/hyperdash';
 import { ingestPodcast } from './ingest/podcast';
 import { ingestRss, ingestYoutube } from './ingest/rss';
 import { processTranscripts } from './ingest/transcripts';
+import { keepXPostsFresh } from './ingest/x-fresh';
 import { ingestXList } from './ingest/x-list';
 import { markSignals } from './signals/mark';
 import { priceSignals } from './signals/price';
@@ -190,6 +191,8 @@ export async function tick(ctx: Ctx): Promise<{ runs: RunSummary[] }> {
 
 export async function runLoop(ctx: Ctx, opts: { signal: AbortSignal; idleMs?: number }): Promise<void> {
   const idleMs = opts.idleMs ?? 15_000;
+  // Checking that stored X posts are still on X runs beside the passes, so it never holds one up.
+  const fresh = keepXPostsFresh(ctx, { signal: opts.signal });
   while (!opts.signal.aborted) {
     try {
       await tick(ctx);
@@ -201,4 +204,5 @@ export async function runLoop(ctx: Ctx, opts: { signal: AbortSignal; idleMs?: nu
       opts.signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
     });
   }
+  await fresh;
 }

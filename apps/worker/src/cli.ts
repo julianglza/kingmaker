@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { charge, createDb, getBudgetStatus, migrate, setBudget, type Db, type Provider } from '@app/core';
+import { charge, createDb, getBudgetStatus, migrate, removePost, setBudget, type Db, type Provider } from '@app/core';
 import { evaluateAlerts } from './alerts';
 import { syncSourcePictures } from './avatars';
 import { generateBrief } from './brief';
@@ -11,6 +11,7 @@ import { readPosts } from './extract/read';
 import { createAnthropicExtractor } from './extract/llm';
 import { resolveYoutubeChannelId, youtubeRef, type YoutubeUploads } from './ingest/rss';
 import { createYoutubeTranscriber, processTranscripts } from './ingest/transcripts';
+import { checkXPosts, xPostId } from './ingest/x-fresh';
 import { backfillXList, backfillXWindow } from './ingest/x-list';
 import { refresh, serveLoop } from './refresh';
 import { getFeed, listEnabledFeeds, runFeed, runLoop } from './runner';
@@ -43,6 +44,10 @@ const USAGE = `Usage: npm run cli -- <command>
   x:backfill --feed <feed-id> [--limit N]   Fetch the list's N most recent posts once (default 100)
   x:window --feed <feed-id> --from <ISO> --to <ISO>
                                             Fill a stretch the list can no longer reach from each member's timeline
+  x:check [--limit N]                       Check that displayed X posts are still on X (N posts, default 60) and remove
+                                            the ones X no longer has; free unless a post has to be confirmed through the API
+  x:remove <post url or id>                 Remove one stored X post on request (from X or the account's owner):
+                                            deletes its signals and empties its content, and it is never stored again
   ingest [--feed <feed-id>]                 Poll feeds once now, then fetch waiting transcripts
   extract [--posts N] [--long N]            Extract signals from N batches of posts and N long items
   reextract [--feed <feed-id>]              Discard extracted signals and queue their items again
@@ -234,6 +239,29 @@ async function main() {
         }
         const result = await backfillXWindow(ctx, feed, from, to);
         log('x window', { accounts: result.accounts, fetched: result.fetched, added: result.added, cost: result.cost, stopped: result.denied?.reason });
+        break;
+      }
+      case 'x:check': {
+        const limit = parseNumber(values.limit, 'limit');
+        if (limit !== undefined && limit < 1) throw new Error('--limit must be at least 1');
+        log('x check', { ...(await checkXPosts(ctx, { limit })) });
+        break;
+      }
+      case 'x:remove': {
+        const postId = args[0] ? xPostId(args[0]) : null;
+        if (!postId) throw new Error('Usage: x:remove <post url or id>  (https://x.com/name/status/123, or 123)');
+        const { rows } = await db.query<{ id: string; removed_at: Date | null; removed_reason: string | null }>(
+          `select id, removed_at, removed_reason from items where platform = 'x' and external_id = $1`,
+          [postId],
+        );
+        const item = rows[0];
+        if (!item) {
+          console.log(`No stored post ${postId}: nothing to remove.`);
+        } else if (await removePost(db, item.id, 'request')) {
+          console.log(`Removed post ${postId}: its signals are deleted and its content is emptied. It will not be stored again.`);
+        } else {
+          console.log(`Post ${postId} was already removed${item.removed_at ? ` on ${new Date(item.removed_at).toISOString().slice(0, 10)} (${item.removed_reason})` : ''}.`);
+        }
         break;
       }
       case 'extract': {
