@@ -57,7 +57,8 @@ export interface SignalRow {
   item_id: string;
   item_url: string | null;
   item_title: string | null;
-  item_text: string;
+  /** The post's text for an X post; null for everything else. */
+  item_text: string | null;
   item_published_at: string | null;
   item_entities: XEntities | null;
   item_long_text: string | null;
@@ -92,7 +93,10 @@ const SIGNAL_SELECT = `
            exists (select 1 from jsonb_array_elements(case when jsonb_typeof(src.meta->'cast') = 'array' then src.meta->'cast' else '[]'::jsonb end) c where c->>'role' = 'show')
            and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(src.meta->'cast') = 'array' then src.meta->'cast' else '[]'::jsonb end) c where c->>'role' = 'host')
          end as show_solo,
-         i.id as item_id, i.url as item_url, i.title as item_title, i.text as item_text, i.platform, i.published_at as item_published_at,
+         i.id as item_id, i.url as item_url, i.title as item_title, i.platform, i.published_at as item_published_at,
+         -- Only a post's own words are shown. An episode's text is its whole transcript: tens of
+         -- kilobytes that no page shows, and it would travel with every one of the episode's rows.
+         case when i.platform = 'x' then i.text end as item_text,
          -- An X post's link entities, and its full text when it is a long post, for showing it as X requires.
          case when i.platform = 'x' then coalesce(i.raw->'note_tweet'->'entities', i.raw->'entities') end as item_entities,
          case when i.platform = 'x' then i.raw->'note_tweet'->>'text' end as item_long_text,

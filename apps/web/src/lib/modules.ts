@@ -37,7 +37,7 @@ export const TAKE_WINDOW_DAYS = 7;
 function xPost(row: SignalRow): FeedItem["post"] {
   if (row.platform !== "x") return null;
   return {
-    text: row.item_long_text ?? row.item_text,
+    text: row.item_long_text ?? row.item_text ?? "",
     entities: row.item_entities ?? null,
     name: row.source_name,
     handle: row.handle,

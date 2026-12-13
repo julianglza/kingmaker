@@ -13,10 +13,19 @@ import { assetSides, confluenceBoard, confluenceOverview, type ConfluenceRank } 
 import { isUuid } from "@/lib/sources";
 import { hiddenSources } from "@/lib/visibility";
 import { tooMany } from "@/lib/rate";
+import { shared } from "@/lib/shared";
 
 const CONFLUENCE_HOURS = [24, 168];
 const CHART_DAYS = [1, 7, 14, 30, 90, 180, 365];
 const CONFLUENCE_RANKS: ConfluenceRank[] = ["strongest", "forming", "split"];
+
+/**
+ * Modules that every open page asks for again every few seconds, and whose answer is the same for
+ * everyone who has hidden the same sources. They are read once and that answer is handed to all who
+ * ask in the next few seconds, so the database's work does not grow with the number of people watching.
+ */
+const SHARED = new Set(["feed", "positions", "leaders", "confluence", "confluence-overview", "confluence-asset", "coins", "sectors-board"]);
+const SHARE_MS = 15_000;
 
 /** Data for one home module. Each module fetches its own, so the page never waits on the slowest. */
 export async function GET(request: Request, { params }: { params: Promise<{ key: string }> }) {
@@ -26,7 +35,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
   if (slow) return slow;
   const q = new URL(request.url).searchParams;
   try {
-    const data = await (async () => {
+    const read = async () => {
       switch (key) {
         case "feed": {
           // An id that is not one matches nothing, rather than failing in the database.
@@ -124,7 +133,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ key:
         default:
           return undefined;
       }
-    })();
+    };
+    const asked = [...q.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join("&");
+    const data =
+      SHARED.has(key) && asked.length <= 300
+        ? await shared(`${key}?${asked}|${[...(await hiddenSources())].sort().join(",")}`, SHARE_MS, read)
+        : await read();
     if (data === undefined) return Response.json({ error: "Unknown module" }, { status: 404 });
     return Response.json(data);
   } catch (err) {
