@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderDocument } from '../src/extract/extract';
-import { castOf, cleanDescription, resolveSpeaker, sameName, soundKey, type CastMember } from '../src/extract/speakers';
+import { castOf, cleanDescription, resolveSpeaker, sameName, soundKey, writtenNames, type CastMember } from '../src/extract/speakers';
 
 const member = (name: string, role: CastMember['role'], aliases: string[] = [], handle: string | null = null): CastMember => ({ name, role, aliases, handle });
 
@@ -42,6 +42,19 @@ describe('resolveSpeaker', () => {
     const description = '🔴LIVE ON TWITCH: twitch.tv/threadguy\n\nMy full interview with Kyle Soska!\n\nTIMESTAMPS:\n7:32 Soska’s invisible $BCH trade';
     const s = show('threadguy', [], "OpenAI is About to Crack Bitcoin (here's what happens next)", description);
     expect(resolveSpeaker('Kyle Saska', s)).toEqual({ kind: 'written', name: 'Kyle Soska' });
+    expect(resolveSpeaker('Soska', s)).toEqual({ kind: 'written', name: 'Kyle Soska' });
+  });
+
+  it('keeps a guest name apart from the heading on the next line', () => {
+    const description = '🔴LIVE ON TWITCH: twitch.tv/threadguy\n\nMy full interview with GoodAlexander...\n\nTIMESTAMPS:\n0:00 Intro';
+    expect(resolveSpeaker('GoodAlexander', show('threadguy', [], 'What it means for the market', description))).toEqual({ kind: 'written', name: 'GoodAlexander' });
+    expect(writtenNames(description)).not.toContain('GoodAlexander TIMESTAMPS');
+  });
+
+  it('does not join a name to the next sentence or to a label in capitals', () => {
+    expect(writtenNames('We sat down with Kyle Soska. Today he explains the trade.')).not.toContain('Soska Today');
+    expect(writtenNames('Dr. Kyle Soska joins')).toContain('Dr Kyle Soska');
+    const s = show('threadguy', [], null, 'My guest is Kyle Soska LIVE from New York');
     expect(resolveSpeaker('Soska', s)).toEqual({ kind: 'written', name: 'Kyle Soska' });
   });
 

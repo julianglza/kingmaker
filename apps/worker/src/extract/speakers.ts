@@ -91,18 +91,31 @@ export function sameName(a: string, b: string, minKey = 3): boolean {
   return editDistance(x, y) <= (shorter >= 8 ? 2 : 1);
 }
 
-/** Runs of capitalised words in the title and description: the names a show writes down, and more. */
+/** A word that closes a sentence: it ends in an ellipsis, or in a full stop after more than an initial or a title ("J.", "Dr."). */
+const endsSentence = (word: string) => /(?:\.{2,}|…)$/.test(word) || /^[\p{L}'’-]{4,}\.$/u.test(word);
+
+/**
+ * Runs of capitalised words in the title and description: the names a show writes down, and more.
+ * A run stays on one line and inside one sentence, so a name that ends a line or a sentence is not
+ * joined to whatever starts the next ("...my interview with GoodAlexander..." above "TIMESTAMPS:").
+ */
 export function writtenNames(...texts: (string | null | undefined)[]): string[] {
   const out = new Set<string>();
   for (const text of texts) {
     if (!text) continue;
     for (const handle of text.matchAll(/(?:x|twitter)\.com\/([A-Za-z0-9_]{2,15})/g)) out.add(handle[1]!);
     for (const handle of text.matchAll(/@([A-Za-z0-9_]{2,15})/g)) out.add(handle[1]!);
-    for (const run of text.matchAll(/[A-Z][\p{L}'’.-]*(?:\s+[A-Z][\p{L}'’.-]*){0,3}/gu)) {
-      const words = run[0].split(/\s+/).map((w) => w.replace(/[’']s$/, '').replace(/[.'’-]+$/, '')).filter(Boolean);
+    for (const run of text.matchAll(/[A-Z][\p{L}'’.…-]*(?:[ \t]+[A-Z][\p{L}'’.…-]*){0,3}/gu)) {
+      const stretches: string[][] = [[]];
+      for (const raw of run[0].split(/[ \t]+/)) {
+        const word = raw.replace(/[’']s$/, '').replace(/[.'’…-]+$/, '');
+        if (word) stretches[stretches.length - 1]!.push(word);
+        if (endsSentence(raw)) stretches.push([]);
+      }
       // Every stretch of one to three words, since a run often starts or ends with a word that is not part of the name.
-      for (let i = 0; i < words.length; i++)
-        for (let n = 1; n <= 3 && i + n <= words.length; n++) out.add(words.slice(i, i + n).join(' '));
+      for (const words of stretches)
+        for (let i = 0; i < words.length; i++)
+          for (let n = 1; n <= 3 && i + n <= words.length; n++) out.add(words.slice(i, i + n).join(' '));
     }
   }
   return [...out].filter((n) => squash(n).length >= 2);
@@ -159,7 +172,14 @@ function widen(name: string, written: string[]): string {
   if (/\s/.test(name)) return name;
   const key = squash(name);
   const fuller = new Set(
-    written.filter((w) => /\s/.test(w) && w.split(/\s+/).length === 2 && w.split(/\s+/).some((part) => squash(part) === key) && /^[A-Z][a-z]/.test(w)),
+    written.filter(
+      (w) =>
+        w.split(/\s+/).length === 2 &&
+        w.split(/\s+/).some((part) => squash(part) === key) &&
+        /^[A-Z][a-z]/.test(w) &&
+        // A word in capitals beside a name written in mixed case is a heading or a label, not a surname.
+        w.split(/\s+/).every((part) => /\p{Ll}/u.test(part)),
+    ),
   );
   return fuller.size === 1 ? [...fuller][0]! : name;
 }
