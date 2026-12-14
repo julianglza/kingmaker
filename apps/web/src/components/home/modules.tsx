@@ -45,11 +45,9 @@ function LivePrice({ value }: { value: number | null }) {
 
 // ── Feed ──────────────────────────────────────────────────────────────────────
 
-// Two kinds of signal, calls and takes; the rest are where they came from. Hyperliquid positions are calls.
+// Everything, then by where it came from: X, tracked Hyperliquid wallets, shows.
 const FEED_FILTERS = [
   { value: "all", label: "For you" },
-  { value: "call", label: "Calls" },
-  { value: "take", label: "Takes" },
   { value: "x", label: "X" },
   { value: "hyperliquid", label: "Hyperliquid" },
   { value: "show", label: "Shows" },
@@ -108,8 +106,9 @@ const FEED_PAGE = 20;
 
 function Feed() {
   const [saved, setCfg] = useConfig("feed", { filter: "all", sort: "recent" });
-  // The tab once called Live trades is the Hyperliquid source now.
-  const cfg = saved.filter === "trade" ? { ...saved, filter: "hyperliquid" } : saved;
+  // The tab once called Live trades is the Hyperliquid source now. Calls and Takes were tabs once:
+  // a home screen saved on one of them opens on For you.
+  const cfg = saved.filter === "trade" ? { ...saved, filter: "hyperliquid" } : FEED_FILTERS.some((f) => f.value === saved.filter) ? saved : { ...saved, filter: "all" };
   const { data: main, loading, failed } = useModule<FeedItem[]>("feed", {}, 20);
   // Positions already open when tracking began are kept out of "For you" but listed under Hyperliquid.
   const { data: trades } = useModule<FeedItem[]>("feed", { filter: "trades" }, 20);
@@ -150,11 +149,9 @@ function Feed() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
   const match = (filter: string, r: FeedItem) =>
-    filter === "call" || filter === "take"
-      ? r.kind === filter && !(r as FeedItem & { hidden?: boolean }).hidden
-      : filter === "hyperliquid"
-        ? r.sourceKind === "trader"
-        : filter === "show"
+    filter === "hyperliquid"
+      ? r.sourceKind === "trader"
+      : filter === "show"
         ? r.sourceKind === "show" || r.sourceKind === "person"
         : filter === "x"
           ? r.sourceKind === "x_account"
