@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MODULES } from "@/components/home/modules";
 import { PERSONAL_MODULES } from "@/components/home/modules-personal";
 import { ModuleSeed } from "@/components/home/use-module";
@@ -18,16 +18,6 @@ const PHONE_H = 420;
 /** The preview's box at its final size on each screen, so nothing moves when it fills in. */
 const BOX_WIDE = { aspectRatio: `${SCREEN_W} / ${SCREEN_H * SHOWN}` };
 const BOX_PHONE = { aspectRatio: `${PHONE_W} / ${PHONE_H}`, maxHeight: PHONE_H };
-
-/** The empty preview, the same size as the full one: shown while its data is on the way. */
-export function PreviewSpace() {
-  return (
-    <>
-      <div className="hidden w-full md:block" style={BOX_WIDE} />
-      <div className="w-full md:hidden" style={BOX_PHONE} />
-    </>
-  );
-}
 
 const ALL = { ...MODULES, ...PERSONAL_MODULES };
 
@@ -81,6 +71,11 @@ function Screen({ width }: { width: number }) {
         <div className="flex h-12 shrink-0 items-center justify-between">
           <h1 className="text-[15px] font-semibold tracking-[-0.01em]">Home</h1>
           <span className="flex items-center gap-1.5 text-[13px] text-muted">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v2.6h-2.6" />
+            </svg>
+            <span className="h-1.5 w-1.5 rounded-full bg-up" />
+            Refresh <span className="mr-4 text-faint">now</span>
             <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
               <rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2" />
               <rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2" />
@@ -90,15 +85,14 @@ function Screen({ width }: { width: number }) {
             Customize
           </span>
         </div>
-        {/* Home's default layout: 12 columns, 24 rows, 10px apart. */}
+        {/* Home's default layout (DEFAULT_LAYOUT in the dashboard): 12 columns, 24 rows, 10px apart. */}
         <div className="grid min-h-0 flex-1 gap-[10px]" style={{ gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gridTemplateRows: "repeat(24, minmax(0, 1fr))" }}>
           <Module id="brief" area="1 / 1 / 15 / 4" />
           <Module id="watchlist" area="15 / 1 / 25 / 4" />
           <Module id="feed" area="1 / 4 / 25 / 10" />
-          {/* The leaderboard sized to its three rows, so it has no empty space at the bottom. */}
           <Module id="top" area="1 / 10 / 9 / 13" />
-          <Module id="discussed" area="9 / 10 / 16 / 13" />
-          <Module id="positions" area="16 / 10 / 25 / 13" />
+          <Module id="confluence" area="9 / 10 / 17 / 13" />
+          <Module id="positions" area="17 / 10 / 25 / 13" />
         </div>
       </div>
     </div>
@@ -164,11 +158,21 @@ function PhoneFitted() {
   );
 }
 
+export interface Snapshot {
+  /** When the snapshot was taken. The preview's clock stands still at this moment. */
+  capturedAt: string;
+  /** What each module shows, by module key (see ModuleSeed). */
+  data: Record<string, unknown>;
+}
+
 /**
- * The home dashboard's real modules, given their data instead of fetching it: the full screen on
- * wider windows, the feed alone on a phone. Inert: nothing can be clicked or focused.
+ * The home dashboard's real modules, drawn from a fixed snapshot instead of fetching: the full
+ * screen on wider windows, the feed alone on a phone. A still picture: the clock is the snapshot's
+ * own (see useNow), so every age and date reads as it did when it was taken, and nothing can be
+ * clicked or focused.
  */
-export function RealDashboard({ data }: { data: Record<string, unknown> }) {
+export function RealDashboard({ snapshot }: { snapshot: Snapshot }) {
+  const data = useMemo(() => ({ ...snapshot.data, now: Date.parse(snapshot.capturedAt) }), [snapshot]);
   return (
     <ModuleSeed value={data}>
       <div inert aria-label="A preview of the Kingmaker dashboard" role="img" className="pointer-events-none select-none">

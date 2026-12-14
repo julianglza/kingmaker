@@ -80,5 +80,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Pages and API routes; not static files, images or the icons.
-  matcher: ["/((?!_next/static|_next/image|brand/|icon.svg|apple-icon.png|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|brand/|preview/|icon.svg|apple-icon.png|favicon.ico).*)"],
 };

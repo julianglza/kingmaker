@@ -15,6 +15,9 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   title: { default: "Kingmaker", template: "%s · Kingmaker" },
   description: "Every call from the people you follow, priced and tracked.",
+  // A shared link shows the name, this line and the picture from opengraph-image.
+  openGraph: { title: "Kingmaker", description: "Every call from the people you follow, priced and tracked.", siteName: "Kingmaker", type: "website" },
+  twitter: { card: "summary_large_image", title: "Kingmaker", description: "Every call from the people you follow, priced and tracked." },
 };
 
 export const viewport: Viewport = { themeColor: "#050506", width: "device-width", initialScale: 1 };

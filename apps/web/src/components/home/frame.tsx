@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeeded } from "./use-module";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
@@ -154,12 +155,14 @@ function useMore(ref: React.RefObject<HTMLDivElement | null>): boolean {
 }
 
 export function useNow(): number {
+  // A still preview (the waitlist page) gives its own moment, so ages read as when it was captured.
+  const fixed = useSeeded<number>("now");
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(t);
   }, []);
-  return now;
+  return fixed ?? now;
 }
 
 export interface ModuleDef {

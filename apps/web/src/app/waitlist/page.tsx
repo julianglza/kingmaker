@@ -2,14 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { Attribution } from "@/components/attribution";
 import { Mark } from "@/components/nav";
 import { isPrivate } from "@/lib/access";
 import { holdsInvite, INVITE_COOKIE } from "@/lib/invite";
 import { viewer } from "@/lib/viewer";
-import { previewData } from "@/lib/preview";
 import { MarketField } from "./market-dither";
 import { DashboardFrame } from "./mock";
 import { JoinForm, SignInLink, SignOutButton } from "./parts";
@@ -62,9 +60,7 @@ export default function WaitlistPage() {
           {/* As wide as the page: its edges line up with the logo and Sign in above. */}
           <section className="relative">
             <div className="settle" style={{ animationDelay: "120ms" }}>
-              <Suspense fallback={<DashboardFrame data={null} />}>
-                <Preview />
-              </Suspense>
+              <DashboardFrame />
             </div>
           </section>
         </div>
@@ -116,12 +112,4 @@ function GuestDoor() {
       </div>
     </div>
   );
-}
-
-/** The dashboard preview with real data; an empty frame if that cannot be read right now. */
-async function Preview() {
-  // Live data: read per request, never while the page is built.
-  await connection();
-  const data = await previewData().catch(() => null);
-  return <DashboardFrame data={data} />;
 }
