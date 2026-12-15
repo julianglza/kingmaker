@@ -387,6 +387,28 @@ describe('video transcripts', () => {
       <link rel="alternate" href="https://www.youtube.com/shorts/short1"/><published>2026-12-01T11:00:00+00:00</published></entry>
   </feed>`;
 
+  it('reads a feed again at its usual time when its server fails, and waits longer only for other errors', async () => {
+    const url = `https://www.youtube.com/feeds/videos.xml?channel_id=${channel}`;
+    const nextPoll = async (id: string) =>
+      (await db.query<{ next_poll_at: Date; last_error: string | null }>('select next_poll_at, last_error from feeds where id = $1', [id])).rows[0]!;
+
+    pages.set(url, () => new Response('unavailable', { status: 503 }));
+    const feed = await addFeed('youtube', channel);
+    expect(await runFeed(ctx, feed)).toMatchObject({ status: 'error' });
+    let after = await reload(feed);
+    expect(after.consecutive_failures).toBe(0);
+    let row = await nextPoll(feed.id);
+    expect(row.last_error).toContain('503');
+    expect(new Date(row.next_poll_at).getTime()).toBe(clock.getTime() + feed.poll_interval_seconds * 1000);
+
+    pages.set(url, () => new Response('gone', { status: 404 }));
+    expect(await runFeed(ctx, after)).toMatchObject({ status: 'error' });
+    after = await reload(feed);
+    expect(after.consecutive_failures).toBe(1);
+    row = await nextPoll(feed.id);
+    expect(new Date(row.next_poll_at).getTime()).toBe(clock.getTime() + feed.poll_interval_seconds * 2000);
+  }, 15_000);
+
   it('holds a video back from extraction until its transcript arrives', async () => {
     pages.set(`https://www.youtube.com/feeds/videos.xml?channel_id=${channel}`, () => new Response(atom));
     const feed = await addFeed('youtube', channel);

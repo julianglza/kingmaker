@@ -39,6 +39,12 @@ export type Fetched =
   | { modified: false }
   | { modified: true; parsed: Parser.Output<Entry>; etag: string | null; lastModified: string | null };
 
+/**
+ * The feed's own server failed (a 5xx). It is their trouble and passes by itself, so the feed is
+ * read again at its usual time instead of waiting longer after each failure (see runFeed).
+ */
+export class FeedUnavailable extends Error {}
+
 /** Conditional GET: an unchanged feed costs one tiny request and no parsing. */
 export async function fetchFeed(ctx: Ctx, url: string, cursor: Record<string, unknown>): Promise<Fetched> {
   const headers: Record<string, string> = { 'user-agent': USER_AGENT, accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' };
@@ -52,6 +58,7 @@ export async function fetchFeed(ctx: Ctx, url: string, cursor: Record<string, un
     res = await ctx.fetch(url, { headers, redirect: 'follow' });
   }
   if (res.status === 304) return { modified: false };
+  if (res.status >= 500) throw new FeedUnavailable(`Feed responded ${res.status} for ${url}`);
   if (!res.ok) throw new Error(`Feed responded ${res.status} for ${url}`);
   const parsed = await parser.parseString(await res.text());
   return { modified: true, parsed, etag: res.headers.get('etag'), lastModified: res.headers.get('last-modified') };

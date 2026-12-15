@@ -7,7 +7,7 @@ import { readPosts } from './extract/read';
 import { ingestEmail } from './ingest/email';
 import { ingestHyperdash } from './ingest/hyperdash';
 import { ingestPodcast } from './ingest/podcast';
-import { ingestRss, ingestYoutube } from './ingest/rss';
+import { FeedUnavailable, ingestRss, ingestYoutube } from './ingest/rss';
 import { processTranscripts } from './ingest/transcripts';
 import { keepXPostsFresh } from './ingest/x-fresh';
 import { ingestXList } from './ingest/x-list';
@@ -68,6 +68,7 @@ export async function runFeed(ctx: Ctx, feed: Feed): Promise<RunSummary> {
 
   let result: IngestResult | null = null;
   let error: string | null = null;
+  let unavailable = false;
   try {
     if (feed.kind === 'x_list') result = await ingestXList(ctx, feed, runId);
     else if (feed.kind === 'rss') result = await ingestRss(ctx, feed);
@@ -77,6 +78,7 @@ export async function runFeed(ctx: Ctx, feed: Feed): Promise<RunSummary> {
     else result = await ingestYoutube(ctx, feed);
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
+    unavailable = err instanceof FeedUnavailable;
   }
 
   // The ledger is the source of truth for cost, including calls made before a failure.
@@ -109,7 +111,13 @@ export async function runFeed(ctx: Ctx, feed: Feed): Promise<RunSummary> {
   let nextPollAt: Date;
   let lastError: string | null = null;
   let failures = 0;
-  if (!result) {
+  if (!result && unavailable) {
+    // The feed's server is failing, not the feed: try again at the usual time, so a new episode
+    // still lands quickly once the server is back.
+    failures = feed.consecutive_failures;
+    nextPollAt = new Date(now.getTime() + feed.poll_interval_seconds * 1000);
+    lastError = error;
+  } else if (!result) {
     failures = feed.consecutive_failures + 1;
     const backoff = Math.min(feed.poll_interval_seconds * 2 ** Math.min(failures, 8), MAX_BACKOFF_SECONDS);
     nextPollAt = new Date(now.getTime() + backoff * 1000);
