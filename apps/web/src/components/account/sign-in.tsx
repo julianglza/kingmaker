@@ -18,7 +18,37 @@ const RESEND_AFTER = 60;
 /** Shown by the wallet when it asks to sign. One line: wallets reject line breaks in it. */
 const STATEMENT = "Sign in to Kingmaker. This is free and does not send a transaction.";
 
-type Step = { kind: "choose" } | { kind: "wallets" } | { kind: "code"; email: string } | { kind: "wallet"; wallet: FoundWallet } | { kind: "done" };
+type Step =
+  | { kind: "choose" }
+  | { kind: "wallets" }
+  | { kind: "code"; email: string }
+  | { kind: "wallet"; wallet: FoundWallet }
+  /** Turned away at the front door while the app is invite-only: put on the waitlist instead. */
+  | { kind: "waitlisted"; via: "email" | "wallet" | "google"; email: string | null }
+  | { kind: "done" };
+
+/** Ask the front door whether an address may sign in. Anyone who may not is put on the waitlist there. */
+async function checkEmail(email: string): Promise<{ allowed: boolean } | { error: string }> {
+  try {
+    const res = await fetch("/api/door", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
+    const body = (await res.json().catch(() => ({}))) as { allowed?: boolean; error?: string };
+    if (!res.ok) return { error: body.error ?? "Couldn't check that. Try again." };
+    return { allowed: body.allowed === true };
+  } catch {
+    return { error: "You look offline. Try again in a moment." };
+  }
+}
+
+/** After a wallet signs in: may it stay? Someone who may not is signed out again by the server. */
+async function admitted(): Promise<boolean> {
+  try {
+    const res = await fetch("/api/door/after", { method: "POST" });
+    const body = (await res.json().catch(() => ({}))) as { allowed?: boolean };
+    return res.ok && body.allowed === true;
+  } catch {
+    return false;
+  }
+}
 
 /** The method used last on this device, to point it out next time. */
 const LAST = "kingmaker.signin.last";
@@ -174,15 +204,23 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
   const pathname = usePathname();
   const codeInput = useRef<HTMLInputElement>(null);
 
+  // The listener is added once; it reaches the latest sendCode through this.
+  const send = useRef<(address: string, checked: boolean) => Promise<void>>(async () => {});
+
   useEffect(
     () =>
-      onOpenSignIn((why, start) => {
+      onOpenSignIn((why, start, address) => {
         setReason(why ?? null);
-        setStep({ kind: start });
+        setStep(start === "waitlisted" ? { kind: "waitlisted", via: "google", email: null } : { kind: start });
         setError(null);
         setBusy(null);
         setLast(readLast());
         setOpen(true);
+        // Opened from the waitlist page's email box, which already checked the address: send its code.
+        if (address && start === "choose") {
+          setEmail(address);
+          void send.current(address, true);
+        }
       }),
     [],
   );
@@ -226,7 +264,7 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
     // Otherwise the browser is on its way to Google.
   }
 
-  async function sendCode(address = email) {
+  async function sendCode(address = email, checked = false) {
     const value = address.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
       setError("Enter a valid email address.");
@@ -234,6 +272,21 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
     }
     setBusy("email");
     setError(null);
+    // While the app is invite-only, only someone who may come in gets a code; anyone else is put on
+    // the waitlist and told so, rather than signing in to an account they cannot use.
+    if (!checked) {
+      const door = await checkEmail(value);
+      if ("error" in door) {
+        setBusy(null);
+        setError(door.error);
+        return;
+      }
+      if (!door.allowed) {
+        setBusy(null);
+        setStep({ kind: "waitlisted", via: "email", email: value });
+        return;
+      }
+    }
     const { error: err } = await supabaseBrowser().auth.signInWithOtp({
       email: value,
       options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(pathname || "/")}` },
@@ -248,6 +301,8 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
     setStep({ kind: "code", email: value });
     setTimeout(() => codeInput.current?.focus(), 380);
   }
+
+  send.current = sendCode;
 
   async function verify(token: string, address: string) {
     setBusy("verify");
@@ -295,6 +350,15 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
         await signIn(true);
       }
       saveChain(wallet.name, wallet.chain);
+      // A wallet can only be checked once it has signed: one that may not come in yet is signed out
+      // again (the server removes the account it made) and told it is not invited.
+      if (!(await admitted())) {
+        await supabaseBrowser().auth.signOut({ scope: "local" }).catch(() => {});
+        if (attempt.current !== id) return;
+        setBusy(null);
+        setStep({ kind: "waitlisted", via: "wallet", email: null });
+        return;
+      }
       // Approved after the person pressed Cancel or closed the sheet: they are signed in all the
       // same, so the page loads as them rather than staying as it was.
       if (attempt.current === id) finish(`wallet:${wallet.name}`);
@@ -556,7 +620,7 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
                 {resendIn > 0 ? (
                   <span className="num text-faint">Send again in {resendIn}s</span>
                 ) : (
-                  <button onClick={() => sendCode(step.email)} className="text-fg hover:underline">
+                  <button onClick={() => sendCode(step.email, true)} className="text-fg hover:underline">
                     Send a new code
                   </button>
                 )}
@@ -592,6 +656,28 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
                   </button>
                 )}
               </div>
+            </div>
+          ) : step.kind === "waitlisted" ? (
+            <div className="flex flex-col items-center pb-1 pt-2 text-center">
+              <span className="relative grid h-14 w-14 place-items-center rounded-[18px] border border-line bg-raised">
+                <span className="absolute h-2 w-2 animate-ping rounded-full bg-accent/60" />
+                <span className="h-2 w-2 rounded-full bg-accent" />
+              </span>
+              <h2 className="mt-5 text-[17px] font-semibold tracking-[-0.015em]">{step.via === "wallet" ? "This wallet isn't invited yet" : "You're on the waitlist"}</h2>
+              <p className="mt-1.5 max-w-[300px] text-[13px] leading-[1.55] text-muted">
+                {step.via === "wallet" ? (
+                  "Kingmaker is invite-only for now. If you were invited, sign in with that email instead; otherwise leave your email on the waitlist."
+                ) : step.email ? (
+                  <>
+                    Kingmaker is invite-only for now. We added <span className="text-fg">{step.email}</span> to the waitlist and will let you know when you&apos;re in.
+                  </>
+                ) : (
+                  "Kingmaker is invite-only for now. We added your email to the waitlist and will let you know when you're in."
+                )}
+              </p>
+              <button onClick={close} autoFocus className="tap mt-6 h-9 rounded-lg bg-fg px-5 text-[13px] font-medium text-bg hover:opacity-90">
+                Done
+              </button>
             </div>
           ) : (
             <div className="flex flex-col items-center py-6 text-center">

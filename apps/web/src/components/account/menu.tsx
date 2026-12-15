@@ -221,11 +221,13 @@ export function AccountLayer({ me, google }: { me: ViewerSummary; google: boolea
   const guest = me.kind === "guest";
 
   useEffect(() => {
-    if (note !== "failed" && note !== "wallet") return;
-    // Drop the marker from the address, then offer to try again, or (arriving from a wallet app's
-    // link) open straight on the list of wallets.
+    if (note !== "failed" && note !== "wallet" && note !== "waitlist") return;
+    // Drop the marker from the address, then offer to try again, (arriving from a wallet app's
+    // link) open straight on the list of wallets, or (a Google sign-in turned away at the front
+    // door) say they are on the waitlist.
     router.replace(pathname);
     if (note === "failed") setTimeout(() => openSignIn("That sign-in didn't finish. Try again."), 300);
+    else if (note === "waitlist") setTimeout(() => openSignIn(undefined, "waitlisted"), 300);
     else if (guest) setTimeout(() => openSignIn(undefined, "wallets"), 300);
   }, [note, guest, pathname, router]);
 

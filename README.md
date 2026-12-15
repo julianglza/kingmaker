@@ -152,8 +152,11 @@ step asks for a name and handle.
 - The first account becomes the admin and takes over what the install kept before sign-in: home
   layout, watchlist, wallet and alerts. Only the admin adds sources, changes spend limits and
   triggers fetches.
-- `SIGNUP_MODE=waitlist` (the default) holds new accounts until the admin lets them in from
-  Settings; `SIGNUP_MODE=open` lets everyone in at once.
+- `SIGNUP_MODE=waitlist` (the default) makes the app invite-only. The waitlist page's email box is
+  the front door: an address the admin invited from Settings (or an account already let in) gets its
+  sign-in code, and any other address goes on the waitlist with no code and no account. Wallet and
+  Google sign-ins from someone not let in are signed out and turned away the same way.
+  `SIGNUP_MODE=open` lets everyone in at once.
 - `INVITE_CODE` gives an invite link for the waitlist period: `<site>/join/<code>` lets that browser
   look around, and an account made from it is let in at once, up to `INVITE_MAX_ACCOUNTS` (50 by
   default). Changing or removing the code ends the link.

@@ -5,7 +5,11 @@ import { openSignIn } from "@/components/account/open";
 import { loadFresh } from "@/components/account/session";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
-/** The email box. Says the same thing whether or not the address was already on the list. */
+/**
+ * The front door's email box. An address that may come in (invited, let in, or the admin) goes on
+ * to the sign-in sheet, which sends it a code; any other is put on the waitlist. It says the same
+ * thing whether or not the address was already on the list.
+ */
 export function JoinForm() {
   const [email, setEmail] = useState("");
   const [website, setWebsite] = useState("");
@@ -17,9 +21,15 @@ export function JoinForm() {
     setState("busy");
     setError(null);
     try {
-      const res = await fetch("/api/waitlist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, website }) });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      const res = await fetch("/api/door", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, website }) });
+      const body = (await res.json().catch(() => ({}))) as { allowed?: boolean; error?: string };
       if (!res.ok) throw new Error(body.error ?? "Couldn't save that. Try again.");
+      if (body.allowed) {
+        // Invited: straight on to the code, already on its way to this address.
+        setState("idle");
+        openSignIn(undefined, "choose", email.trim().toLowerCase());
+        return;
+      }
       setState("done");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save that. Try again.");
@@ -66,11 +76,15 @@ export function JoinForm() {
   );
 }
 
+/** Sign in, for people who have been invited; anyone else is put on the waitlist by the sheet. */
 export function SignInLink() {
   return (
-    <button type="button" onClick={() => openSignIn()} className="tap h-9 rounded-lg border border-line px-4 text-[14px] text-muted hover:border-line-strong hover:text-fg">
-      Sign in
-    </button>
+    <span className="flex items-center gap-3">
+      <span className="hidden text-[13.5px] text-faint sm:inline">Have an invite?</span>
+      <button type="button" onClick={() => openSignIn()} className="tap h-9 rounded-lg border border-line px-4 text-[14px] text-muted hover:border-line-strong hover:text-fg">
+        Sign in
+      </button>
+    </span>
   );
 }
 
