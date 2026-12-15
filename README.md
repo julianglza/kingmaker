@@ -1,13 +1,17 @@
 # Kingmaker
 
+**Use it: https://kingmaker.to/join/3flrihlr**  
+**Demo video: https://youtu.be/RiQrrPrUpmg**
+
+Kingmaker is on a private waitlist for now to keep API usage under control. The "Use it" link lets
+your browser past it: look around without an account, or sign in with a Solana wallet or email and the
+account is let in at once.
+
 Every trade call from the people you follow, priced and tracked. Kingmaker reads X accounts, video
 shows, newsletters and tracked Hyperliquid wallets, pulls out each call and take with Claude, prices
 it with the CoinGecko API at the moment it was made, and marks it to market from then on. You see
 who said what, where they agree, where talk and money disagree, and what it means for the tokens in
 your own Solana wallet.
-
-**Live:** https://kingmaker.to
-<!-- Demo video: add the link here. -->
 
 ![Home: the brief, the feed, the leaderboard, confluence and tracked positions](docs/screenshots/home.jpg)
 
@@ -21,7 +25,7 @@ your own Solana wallet.
 - **Feed.** Calls and takes from every source in one list, each with the price since it was made.
   A call opens in place with its chart, entry, target and stop, and the original post or clip.
 - **Scoring.** Each call is marked 1 hour, 24 hours, 7 days and 30 days later and at its own
-  horizon, then resolved as a hit or a miss. Shows, their guests and tracked traders build a record.
+  horizon, then resolved as a hit or a miss.
 - **Confluence.** Where several people stand on the same asset, and where what people say and what
   tracked wallets hold point in different directions.
 - **Markets.** A screener over the coins your sources talk about, sectors, derivatives, stablecoins
@@ -128,7 +132,7 @@ way to run it locally.
 | Home | A grid of modules you arrange: the feed (calls and takes, Hyperliquid positions counted as calls, each opening in place with its chart and numbers), watchlist, trader positions, liquidations, fear & greed, ETF flows and more |
 | Markets | Overview (market state, what your sources think, sectors, movers), Coins (a screener over your sources' coins, the top 250 or DEX pools, with Overview, Sources, Returns and Valuation columns), Sectors (CoinGecko categories weighted by market cap: a week of performance, sizes, movers, members), Derivatives, and Capital (stablecoin supply and pegs, tokenized stocks and commodities, corporate treasuries, each over a year) |
 | Research | The daily brief beside an agent (Claude Opus 5.5) that answers from the feed and live market data |
-| Sources | Track record for shows, their guests and tracked traders |
+| Sources | Every source in the feed: X lists, shows with their hosts and guests, and tracked traders, with the calls and takes each has made; signed in, you choose which to hide |
 | Profile | Name, handle and photo, sign-in methods, wallets, and the Solana portfolio matched against the feed |
 | Settings | Alert rules; for the admin, spend against limits and who has an account |
 
