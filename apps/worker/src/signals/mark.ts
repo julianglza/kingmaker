@@ -5,6 +5,21 @@ import type { Ctx } from '../types';
 const HOUR = 3_600_000;
 /** A conditional entry that price never reaches is dropped, unscored, after this long. */
 const WAIT_DAYS = 30;
+/** A mark CoinGecko has no price for yet is asked for again after this long, not on every pass. */
+const MARK_RETRY_MS = HOUR;
+/** How far past a mark's moment to look for a price when the market has none near it. */
+const GAP_DAYS = 14;
+
+/**
+ * The first price at or after a moment, for a market that went quiet around it: thin tokenized
+ * stocks can go days without a price. Null when there is none yet.
+ */
+async function firstPriceAfter(ctx: Ctx, asset: Asset, at: Date, now: Date): Promise<{ price: number; at: Date } | null> {
+  const to = new Date(Math.min(at.getTime() + GAP_DAYS * 24 * HOUR, now.getTime()));
+  if (to <= at) return null;
+  const first = (await priceSeries(ctx, asset, at, to)).find(([t]) => t >= at.getTime());
+  return first ? { price: first[1], at: new Date(first[0]) } : null;
+}
 
 /** Direction-adjusted return in percent: positive means the call is working. */
 export function callReturn(direction: string, entry: number, price: number): number {
@@ -75,6 +90,8 @@ export interface MarkStats {
  * - An open call is priced 1 hour, 24 hours, 7 days and 30 days after entry, and at its own
  *   horizon, where it resolves. If it stated a target or stop and price reached one first, that
  *   decides it; otherwise it is a hit when the direction-adjusted return is positive.
+ * - When the market has no price near a mark's moment, the first price after it is used; when it
+ *   has none yet, the mark is asked for again an hour later.
  * - Open calls also get a 'latest' mark from current prices.
  * Trades imported from wallets are resolved by the wallet's real exit instead.
  */
@@ -141,6 +158,7 @@ export async function markSignals(ctx: Ctx, limit = 60): Promise<MarkStats> {
           and s.outcome <> 'waiting' and s.direction in ('long', 'short') and h.seconds is not null
           and b.base_at + h.seconds * interval '1 second' <= $1
           and not exists (select 1 from signal_marks m where m.signal_id = s.id and m.horizon = h.horizon)
+          and coalesce((s.asset_hint->'markRetryAt'->>h.horizon)::timestamptz, 'epoch') <= $1
         order by b.base_at
         limit $2`,
       [now.toISOString(), limit],
@@ -150,8 +168,17 @@ export async function markSignals(ctx: Ctx, limit = 60): Promise<MarkStats> {
       if (!asset) continue;
       const base = new Date(mark.base_at);
       const at = new Date(base.getTime() + mark.seconds * 1000);
-      const point = await priceAt(ctx, asset, at);
-      if (!point) continue;
+      const point = (await priceAt(ctx, asset, at)) ?? (await firstPriceAfter(ctx, asset, at, now));
+      if (!point) {
+        // No price yet: wait before asking again rather than spend a request on it every pass.
+        await ctx.db.query(
+          `update signals
+              set asset_hint = jsonb_set(asset_hint, '{markRetryAt}', coalesce(asset_hint->'markRetryAt', '{}'::jsonb) || jsonb_build_object($2::text, $3::text))
+            where id = $1`,
+          [mark.id, mark.horizon, new Date(now.getTime() + MARK_RETRY_MS).toISOString()],
+        );
+        continue;
+      }
       const ret = callReturn(mark.direction, mark.entry_price, point.price);
       await ctx.db.query(
         `insert into signal_marks (signal_id, horizon, price, return_pct, marked_at) values ($1, $2, $3, $4, $5)

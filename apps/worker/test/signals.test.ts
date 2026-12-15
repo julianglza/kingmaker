@@ -25,6 +25,8 @@ let llmSkips: number[];
 let cgCalls: string[];
 let solPrice: number;
 let series: [number, number][] | null;
+/** A stretch with no prices at all, as a thin market has. */
+let gap: [number, number] | null;
 let hd: { positions: Record<string, unknown>[]; completed: Record<string, unknown>[]; calls: string[] };
 
 function signal(over: Partial<ExtractedSignal>): ExtractedSignal {
@@ -54,8 +56,9 @@ const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (url.pathname.includes('/market_chart/range')) {
       const from = Number(url.searchParams.get('from')) * 1000;
       const to = Number(url.searchParams.get('to')) * 1000;
-      if (series && to - from > 3 * 3_600_000) return json({ prices: series.filter(([t]) => t >= from && t <= to) });
-      return json({ prices: [[from, solPrice], [Math.round((from + to) / 2), solPrice], [to, solPrice]] });
+      const open = ([t]: [number, number]) => !gap || t < gap[0] || t > gap[1];
+      if (series && to - from > 3 * 3_600_000) return json({ prices: series.filter(([t]) => t >= from && t <= to).filter(open) });
+      return json({ prices: ([[from, solPrice], [Math.round((from + to) / 2), solPrice], [to, solPrice]] as [number, number][]).filter(open) });
     }
     if (url.pathname.endsWith('/simple/price')) return json({ solana: { usd: solPrice } });
     return new Response('not found', { status: 404 });
@@ -93,6 +96,7 @@ beforeEach(async () => {
   cgCalls = [];
   solPrice = 100;
   series = null;
+  gap = null;
   hd = { positions: [], completed: [], calls: [] };
   ctx = {
     db,
@@ -693,6 +697,39 @@ describe('pricing and marking', () => {
       `select distinct horizon from signal_marks order by horizon`,
     );
     expect(marks.rows.map((r) => r.horizon)).toEqual(['1h', '24h', 'horizon', 'latest']);
+  });
+
+  it('marks across a stretch with no prices at the first price after it, and waits an hour between tries', async () => {
+    await addPost('1', 'long SOL', { publishedAt: clock });
+    llmSignals = [{ timeframe: 'by tomorrow', horizon_days: 1 }];
+    await extractPending(ctx);
+    await priceSignals(ctx);
+    const H = 3_600_000;
+    const called = clock.getTime();
+    gap = [called + 1.75 * H, called + 42 * H];
+
+    // A day on, the market has had no price since shortly after the call.
+    clock = new Date(called + 24.5 * H);
+    expect(await markSignals(ctx)).toMatchObject({ marks: 1, resolved: 0 });
+    const asked = cgCalls.length;
+    clock = new Date(clock.getTime() + 60_000);
+    await markSignals(ctx);
+    expect(cgCalls.filter((p) => p.includes('/market_chart/range'))).toHaveLength(
+      cgCalls.slice(0, asked).filter((p) => p.includes('/market_chart/range')).length,
+    );
+
+    // Prices are back: the day's mark and the horizon take the first price after the gap.
+    clock = new Date(called + 48 * H);
+    series = Array.from({ length: 72 }, (_, i) => [called + i * H, 120] as [number, number]);
+    expect(await markSignals(ctx)).toMatchObject({ marks: 2, resolved: 1 });
+    const marks = await db.query<{ horizon: string; marked_at: Date; price: string }>(
+      `select horizon, marked_at, price from signal_marks where horizon in ('24h', 'horizon') order by horizon`,
+    );
+    expect(marks.rows.map((m) => [m.horizon, new Date(m.marked_at).getTime(), Number(m.price)])).toEqual([
+      ['24h', called + 43 * H, 120],
+      ['horizon', called + 43 * H, 120],
+    ]);
+    expect((await db.query<{ outcome: string }>('select outcome from signals')).rows[0]!.outcome).toBe('hit');
   });
 
   it('holds a conditional entry until price reaches the level, then scores it from that level', async () => {
