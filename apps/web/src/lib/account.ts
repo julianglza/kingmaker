@@ -335,17 +335,21 @@ export async function waitlistEntries(): Promise<WaitlistEntry[]> {
  * Invite an address from the waitlist: signing in with it lets them straight in, and if they
  * already have an account waiting, it is let in now.
  */
-export async function inviteFromWaitlist(id: string): Promise<void> {
-  if (!/^\d+$/.test(id)) return;
+export async function inviteFromWaitlist(id: string): Promise<string | null> {
+  if (!/^\d+$/.test(id)) return null;
+  let email: string | null = null;
   await (await getDb()).tx(async (q) => {
     const { rows } = await q.query<{ email: string }>(`update waitlist set invited_at = coalesce(invited_at, now()) where id = $1 returning email`, [id]);
     if (!rows[0]) return;
+    email = rows[0].email;
     await q.query(
       `update profiles set access = 'active', updated_at = now()
         where role <> 'admin' and user_id in (select id from auth.users where lower(email) = lower($1))`,
       [rows[0].email],
     );
   });
+  // Set inside the transaction above.
+  return email as string | null;
 }
 
 export async function setAccess(userId: string, access: "active" | "waitlist"): Promise<void> {

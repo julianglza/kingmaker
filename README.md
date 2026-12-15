@@ -155,7 +155,9 @@ step asks for a name and handle.
 - `SIGNUP_MODE=waitlist` (the default) makes the app invite-only. The waitlist page's email box is
   the front door: an address the admin invited from Settings (or an account already let in) gets its
   sign-in code, and any other address goes on the waitlist with no code and no account. Wallet and
-  Google sign-ins from someone not let in are signed out and turned away the same way.
+  Google sign-ins from someone not let in are signed out and turned away the same way. Inviting an
+  address (or letting in a waiting account) emails them a "You're in" note through Resend when
+  `RESEND_API_KEY` and `INVITE_EMAIL_FROM` are set.
   `SIGNUP_MODE=open` lets everyone in at once.
 - `INVITE_CODE` gives an invite link for the waitlist period: `<site>/join/<code>` lets that browser
   look around, and an account made from it is let in at once, up to `INVITE_MAX_ACCOUNTS` (50 by

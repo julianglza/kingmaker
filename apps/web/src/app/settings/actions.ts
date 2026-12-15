@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { getDb } from "@/lib/db";
 import { inviteFromWaitlist, setAccess } from "@/lib/account";
+import { sendInviteEmail } from "@/lib/invite-email";
 import { setFeedbackDone } from "@/lib/feedback";
 import { setBudgetLimits } from "@/lib/sources";
 import { canSave, isAdmin, ownerOf, viewer } from "@/lib/viewer";
@@ -71,19 +73,50 @@ export async function updateLimits(provider: string, daily: number, monthly: num
 }
 
 /** Let someone in from the waitlist, or send them back. Admin only. */
-export async function setMemberAccess(userId: string, access: "active" | "waitlist"): Promise<boolean> {
+/** What happened to the invite email sent when someone is let in: sent, failed (and why), or no email to send to. */
+export type InviteResult = { sent: true } | { sent: false; error: string } | { sent: null };
+
+/** The site's own address, as the admin is using it, for the invite's button. */
+async function siteUrl(): Promise<string> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "kingmaker.to";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
+async function emailOf(userId: string): Promise<string | null> {
+  const { rows } = await (await getDb()).query<{ email: string | null }>(`select email from auth.users where id = $1`, [userId]);
+  return rows[0]?.email ?? null;
+}
+
+async function mailInvite(email: string | null): Promise<InviteResult> {
+  if (!email) return { sent: null };
+  const r = await sendInviteEmail(email, await siteUrl());
+  return r.ok ? { sent: true } : { sent: false, error: r.error };
+}
+
+/** Let an account in, or send it back to waiting. Letting in emails them an invite to sign in. Admin only. */
+export async function setMemberAccess(userId: string, access: "active" | "waitlist"): Promise<InviteResult | false> {
   const v = await viewer();
   if (v.kind !== "user" || !v.admin || !UUID.test(userId) || (access !== "active" && access !== "waitlist")) return false;
   await setAccess(userId, access);
   revalidatePath("/settings");
-  return true;
+  return access === "active" ? mailInvite(await emailOf(userId)) : { sent: null };
 }
 
-/** Invite an address from the waitlist. Admin only. */
-export async function inviteWaitlisted(id: string): Promise<void> {
-  if (!isAdmin(await viewer())) return;
-  await inviteFromWaitlist(id);
+/** Invite an address from the waitlist and email it an invite to sign in. Admin only. */
+export async function inviteWaitlisted(id: string): Promise<InviteResult | false> {
+  if (!isAdmin(await viewer())) return false;
+  const email = await inviteFromWaitlist(id);
   revalidatePath("/settings");
+  return mailInvite(email);
+}
+
+/** Email an invited address its invite again, for when the first one did not arrive. Admin only. */
+export async function resendInvite(id: string): Promise<InviteResult | false> {
+  if (!isAdmin(await viewer()) || !/^\d+$/.test(id)) return false;
+  const { rows } = await (await getDb()).query<{ email: string }>(`select email from waitlist where id = $1 and invited_at is not null`, [id]);
+  return mailInvite(rows[0]?.email ?? null);
 }
 
 /** Mark a source request or a piece of feedback done, or open again. The admin's. */
