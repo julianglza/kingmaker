@@ -21,7 +21,7 @@ async function Body() {
       <>
         <SignInCard title="Your profile" body={`Sign in with ${google ? "Google, an email code or a wallet" : "a wallet or an email code"}. Your home, watchlist, wallet and alerts follow you to every device.`} />
         <div className="mx-auto mt-3 max-w-[420px]">
-          <FeedbackPanel signedIn={false} />
+          <FeedbackPanel />
         </div>
       </>
     );
@@ -60,7 +60,7 @@ async function Body() {
         </>
       ) : null}
       {v.kind === "user" ? <SignIn methods={methods} google={google} /> : null}
-      <FeedbackPanel signedIn={v.kind === "user"} />
+      <FeedbackPanel />
       {v.kind === "user" ? <AccountActions handle={v.profile.handle} /> : null}
     </div>
   );

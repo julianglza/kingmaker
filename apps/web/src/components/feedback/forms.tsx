@@ -143,7 +143,6 @@ export function RequestSource({ look = "button" }: { look?: "button" | "line" })
             }}
           >
             <h2 className="pr-8 text-[16px] font-semibold tracking-[-0.015em]">Request a source</h2>
-            <p className="mt-1 text-[13px] leading-[1.55] text-muted">Who should Kingmaker read? Calls from sources that are added show up in everyone&apos;s feed.</p>
 
             <fieldset className="mt-5">
               <legend className="mb-2 text-[12px] font-medium text-muted">Where they post</legend>
@@ -223,10 +222,11 @@ const THANKS: Record<Note, string> = {
 };
 
 /**
- * Feedback, a feature request or a bug, from Profile. `signedIn` only changes the line saying who
- * it is sent as; a visitor's note is sent without a name.
+ * Feedback, a feature request or a bug, from Profile: a short card whose button opens the form in a
+ * sheet. A signed-in person's note carries their account; a visitor's is sent without a name.
  */
-export function FeedbackPanel({ signedIn }: { signedIn: boolean }) {
+export function FeedbackPanel() {
+  const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<Note>("feedback");
   const [text, setText] = useState("");
   const [trap, setTrap] = useState("");
@@ -244,80 +244,98 @@ export function FeedbackPanel({ signedIn }: { signedIn: boolean }) {
     }
     void send({ kind, body: text, website: trap });
   }
+  function again() {
+    setText("");
+    setShort(false);
+    reset();
+  }
+  function close() {
+    if (busy) return;
+    setOpen(false);
+    // Cleared once the sheet has gone, so it does not empty while sliding away.
+    if (status.state === "sent") setTimeout(again, 300);
+  }
 
   return (
-    <section className="panel settle relative overflow-hidden">
-      <div className="flex h-12 items-center border-b border-line px-4">
-        <h3 className="text-[13px] font-medium">Feedback</h3>
-      </div>
-      {status.state === "sent" ? (
-        <Sent title="Sent" body={THANKS[kind]}>
-          <button
-            type="button"
-            onClick={() => {
-              setText("");
-              reset();
-              // The box comes back on the next render; focus it once it is there.
-              requestAnimationFrame(() => box.current?.focus());
+    <section className="panel settle flex items-center gap-3 px-4 py-3.5">
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="block text-[13px] font-medium">Feedback</span>
+        <span className="mt-1 block text-[12px] text-muted">Ideas, feature requests or bugs</span>
+      </span>
+      <button type="button" onClick={() => setOpen(true)} className="tap h-8 shrink-0 rounded-lg border border-line px-3.5 text-[12.5px] text-fg hover:border-line-strong">
+        Send feedback
+      </button>
+
+      <Sheet open={open} onClose={close} label="Send feedback" dismissable={!busy} width={480}>
+        {status.state === "sent" ? (
+          <Sent title="Sent" body={THANKS[kind]}>
+            <button
+              type="button"
+              onClick={() => {
+                again();
+                // The box comes back on the next render; focus it once it is there.
+                requestAnimationFrame(() => box.current?.focus());
+              }}
+              className="tap h-9 rounded-lg border border-line px-4 text-[13px] text-muted hover:border-line-strong hover:text-fg"
+            >
+              Send another
+            </button>
+            <button type="button" onClick={close} autoFocus className="tap h-9 rounded-lg bg-fg px-4 text-[13px] font-medium text-bg hover:opacity-90">
+              Done
+            </button>
+          </Sent>
+        ) : (
+          <form
+            className="relative px-6 pb-6 pt-6"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
             }}
-            autoFocus
-            className="tap h-9 rounded-lg border border-line px-4 text-[13px] text-muted hover:border-line-strong hover:text-fg"
           >
-            Send another
-          </button>
-        </Sent>
-      ) : (
-        <form
-          className="p-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <div className="flex">
-            <Segmented
-              size="sm"
-              options={NOTES}
-              value={kind}
-              onChange={(k) => {
-                setKind(k);
+            <h2 className="pr-8 text-[16px] font-semibold tracking-[-0.015em]">Send feedback</h2>
+            <div className="mt-4 flex">
+              <Segmented
+                size="sm"
+                options={NOTES}
+                value={kind}
+                onChange={(k) => {
+                  setKind(k);
+                  clearError();
+                  box.current?.focus();
+                }}
+              />
+            </div>
+            <textarea
+              ref={box}
+              data-autofocus
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setShort(false);
                 clearError();
               }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+              aria-label={NOTES.find((n) => n.value === kind)!.label}
+              aria-invalid={short || undefined}
+              placeholder={PROMPT[kind]}
+              rows={5}
+              maxLength={MAX_BODY}
+              className={`${field} mt-3 min-h-[128px] resize-y py-2.5 leading-[1.5] ${short ? "border-down" : "border-line"}`}
             />
-          </div>
-          <textarea
-            ref={box}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setShort(false);
-              clearError();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            aria-label={NOTES.find((n) => n.value === kind)!.label}
-            aria-invalid={short || undefined}
-            placeholder={PROMPT[kind]}
-            rows={4}
-            maxLength={MAX_BODY}
-            className={`${field} mt-3 min-h-[104px] resize-y py-2.5 leading-[1.5] ${short ? "border-down" : "border-line"}`}
-          />
-          <Trap value={trap} onChange={setTrap} />
-          <Problem text={short ? "Write a few words first." : status.state === "error" ? status.text : null} />
-          <div className="mt-3 flex items-center gap-3">
-            <p className="min-w-0 flex-1 text-[11.5px] leading-snug text-faint">
-              {left < 200 ? <span className={left < 40 ? "text-down" : ""}>{left} characters left</span> : signedIn ? "Sent with your account, so we can follow up." : "Sent without your name. Sign in if you'd like a reply."}
-            </p>
-            <button type="submit" disabled={busy} className="tap h-8 shrink-0 rounded-lg bg-fg px-4 text-[12.5px] font-medium text-bg hover:opacity-90 disabled:opacity-50">
+            <Trap value={trap} onChange={setTrap} />
+            <Problem text={short ? "Write a few words first." : status.state === "error" ? status.text : null} />
+            {left < 200 ? <p className={`pt-2 text-right text-[11.5px] ${left < 40 ? "text-down" : "text-faint"}`}>{left} characters left</p> : null}
+            <button type="submit" disabled={busy} className="tap mt-4 h-10 w-full rounded-lg bg-fg text-[13.5px] font-medium text-bg hover:opacity-90 disabled:opacity-50">
               {busy ? "Sending" : "Send"}
             </button>
-          </div>
-        </form>
-      )}
+          </form>
+        )}
+      </Sheet>
     </section>
   );
 }

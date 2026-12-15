@@ -40,7 +40,7 @@ export function Sheet({ open, onClose, label, dismissable = true, children, widt
       if (e.key === "Escape" && dismissable) onClose();
       if (e.key === "Tab" && card.current) {
         // Keep Tab inside the sheet.
-        const items = card.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex='-1'])");
+        const items = card.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]):not([tabindex='-1']), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])");
         if (items.length === 0) return;
         const first = items[0]!;
         const last = items[items.length - 1]!;
