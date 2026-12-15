@@ -11,8 +11,9 @@ import { onOpenSignIn } from "./open";
 import { loadFresh } from "./session";
 import { AutoHeight, Sheet } from "./sheet";
 import { mobileWalletLinks, walletError, watchWallets, type FoundWallet } from "./wallets";
+import { EMAIL_CODE_LENGTH } from "@/lib/supabase/config";
 
-const CODE_LENGTH = 6;
+const CODE_LENGTH = EMAIL_CODE_LENGTH;
 const RESEND_AFTER = 60;
 /** Shown by the wallet when it asks to sign. One line: wallets reject line breaks in it. */
 const STATEMENT = "Sign in to Kingmaker. This is free and does not send a transaction.";
@@ -505,7 +506,7 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
               />
               <h2 className="mt-4 text-[19px] font-semibold tracking-[-0.02em]">Check your email</h2>
               <p className="mt-1 text-[13.5px] leading-[1.5] text-muted">
-                We sent a {CODE_LENGTH}-digit code to <span className="text-fg">{step.email}</span>.
+                We sent {CODE_LENGTH === 8 ? "an" : "a"} {CODE_LENGTH}-digit code to <span className="text-fg">{step.email}</span>.
               </p>
 
               {/* One real input carries the code (paste and the phone's code autofill work); the boxes draw it. */}
@@ -516,7 +517,6 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
                   value={code}
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={CODE_LENGTH}
                   // Read-only, not disabled, while the code is checked: a disabled field drops the
                   // cursor, and after a wrong code the next digit would go nowhere.
                   readOnly={busy === "verify"}
@@ -531,14 +531,14 @@ export function SignInSheet({ google: withGoogle }: { google: boolean }) {
                   className="absolute inset-0 h-full w-full opacity-0"
                   aria-label="Code"
                 />
-                <span className="grid gap-2" style={{ gridTemplateColumns: `repeat(${CODE_LENGTH}, minmax(0, 1fr))` }} aria-hidden>
+                <span className={`grid ${CODE_LENGTH > 6 ? "gap-1.5" : "gap-2"}`} style={{ gridTemplateColumns: `repeat(${CODE_LENGTH}, minmax(0, 1fr))` }} aria-hidden>
                   {Array.from({ length: CODE_LENGTH }, (_, i) => {
                     const ch = code[i];
                     const caret = codeFocused && i === code.length && busy !== "verify";
                     return (
                       <span
                         key={i}
-                        className={`num grid h-12 place-items-center rounded-[10px] border text-[20px] font-medium transition-[border-color,background-color,transform] duration-200 ${
+                        className={`num grid h-12 place-items-center rounded-[10px] border ${CODE_LENGTH > 6 ? "text-[18px]" : "text-[20px]"} font-medium transition-[border-color,background-color,transform] duration-200 ${
                           error ? "border-down/50" : caret ? "border-line-strong bg-raised/60" : ch ? "border-line-strong" : "border-line"
                         } ${ch ? "scale-100" : ""}`}
                       >

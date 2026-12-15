@@ -143,8 +143,8 @@ beside its chart and what your sources said about it.
 ### Accounts
 
 With `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` set, people sign in with
-a wallet (any Solana wallet, or any Ethereum-style one: MetaMask, Rabby, Coinbase Wallet), a 6-digit
-code sent by email, or Google when the Supabase project has it switched on. A wallet signs a one-line
+a wallet (any Solana wallet, or any Ethereum-style one: MetaMask, Rabby, Coinbase Wallet), a code
+sent by email, or Google when the Supabase project has it switched on. A wallet signs a one-line
 message; no transaction is sent. A wallet with an account on both chains (Phantom, MetaMask) lets
 you pick which to sign in with. Signing in for the first time creates the account, and a short first
 step asks for a name and handle.
@@ -165,7 +165,8 @@ step asks for a name and handle.
   level security on with no policies, and the public roles have no grants.
 
 In the Supabase dashboard: under Authentication, Sign In / Providers, turn on Email, Google and Web3
-Wallet (Solana and Ethereum). Put a 6-digit `{{ .Token }}` in the Magic Link email template, send
+Wallet (Solana and Ethereum). Put `{{ .Token }}` in the Magic Link email template (the code is as long as the project's Email OTP
+Length, 8 here; set `NEXT_PUBLIC_EMAIL_CODE_LENGTH` if you change it), send
 mail through your own SMTP (Supabase's built-in sender is for testing only), and add
 `<site>/auth/callback` to the redirect URLs.
 
