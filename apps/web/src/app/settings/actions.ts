@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/db";
 import { inviteFromWaitlist, setAccess } from "@/lib/account";
+import { setFeedbackDone } from "@/lib/feedback";
 import { setBudgetLimits } from "@/lib/sources";
 import { canSave, isAdmin, ownerOf, viewer } from "@/lib/viewer";
 
@@ -82,5 +83,12 @@ export async function setMemberAccess(userId: string, access: "active" | "waitli
 export async function inviteWaitlisted(id: string): Promise<void> {
   if (!isAdmin(await viewer())) return;
   await inviteFromWaitlist(id);
+  revalidatePath("/settings");
+}
+
+/** Mark a source request or a piece of feedback done, or open again. The admin's. */
+export async function markFeedback(id: string, done: boolean): Promise<void> {
+  if (typeof id !== "string" || typeof done !== "boolean" || !isAdmin(await viewer())) return;
+  await setFeedbackDone(id, done);
   revalidatePath("/settings");
 }

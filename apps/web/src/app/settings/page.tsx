@@ -2,8 +2,10 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { PageHeader, Skeleton } from "@/components/ui";
 import { members, waitlistEntries } from "@/lib/account";
+import { feedbackEntries } from "@/lib/feedback";
 import { isAdmin, viewer } from "@/lib/viewer";
 import { People, Waitlist } from "./people";
+import { Requests } from "./requests";
 import { Spend } from "./spend";
 
 export const metadata = { title: "Settings" };
@@ -30,8 +32,12 @@ async function PeopleList() {
   );
 }
 
+async function RequestList() {
+  return <Requests rows={await feedbackEntries()} />;
+}
+
 /**
- * The admin's settings: spend limits and the people who signed up. Alerts are hidden for now: they
+ * The admin's settings: what people sent, spend limits and the people who signed up. Alerts are hidden for now: they
  * only show inside the app and are never sent, so they would look broken. Anyone else is sent to
  * their profile.
  */
@@ -40,6 +46,11 @@ async function Body() {
   if (!isAdmin(v)) redirect("/profile");
   return (
     <>
+      <Section title="Requests">
+        <Suspense fallback={<Skeleton rows={1} height={130} />}>
+          <RequestList />
+        </Suspense>
+      </Section>
       <Section title="Limits">
         <Suspense fallback={<Skeleton rows={1} height={130} />}>
           <Spend />

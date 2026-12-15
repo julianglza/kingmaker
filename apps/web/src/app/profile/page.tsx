@@ -7,6 +7,7 @@ import { signInOptions } from "@/lib/supabase/options";
 import { canPreview, canSave, isAdmin, ownerOf, viewer } from "@/lib/viewer";
 import { AccountActions, Hero, SignIn, type HeroData } from "./parts";
 import { Attribution } from "@/components/attribution";
+import { FeedbackPanel } from "@/components/feedback/forms";
 import { Portfolio } from "./portfolio";
 import { ViewSwitch } from "./view-switch";
 
@@ -15,7 +16,16 @@ export const metadata = { title: "Profile" };
 async function Body() {
   const v = await viewer();
   const { google } = await signInOptions();
-  if (v.kind === "guest") return <SignInCard title="Your profile" body={`Sign in with ${google ? "Google, an email code or a wallet" : "a wallet or an email code"}. Your home, watchlist, wallet and alerts follow you to every device.`} />;
+  if (v.kind === "guest") {
+    return (
+      <>
+        <SignInCard title="Your profile" body={`Sign in with ${google ? "Google, an email code or a wallet" : "a wallet or an email code"}. Your home, watchlist, wallet and alerts follow you to every device.`} />
+        <div className="mx-auto mt-3 max-w-[420px]">
+          <FeedbackPanel signedIn={false} />
+        </div>
+      </>
+    );
+  }
 
   const [wallets, methods] = await Promise.all([userWallets(ownerOf(v)), v.kind === "user" ? signInMethods(v.id) : Promise.resolve([])]);
   const signedWith = wallets.find((w) => w.verified);
@@ -50,6 +60,7 @@ async function Body() {
         </>
       ) : null}
       {v.kind === "user" ? <SignIn methods={methods} google={google} /> : null}
+      <FeedbackPanel signedIn={v.kind === "user"} />
       {v.kind === "user" ? <AccountActions handle={v.profile.handle} /> : null}
     </div>
   );

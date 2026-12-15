@@ -9,6 +9,7 @@ import { ago } from "@/lib/format";
 import type { MyAccount, MyCatalog, MyGroup } from "@/lib/sources";
 import { hideForMe } from "./actions";
 import { Switch } from "./controls";
+import { RequestSource } from "@/components/feedback/forms";
 
 /**
  * What goes into one person's feed. Every source is read for everyone; here each person keeps
@@ -298,6 +299,7 @@ export function MySources({ data, canSave, now }: { data: MyCatalog; canSave: bo
               Show everything
             </button>
           ) : null}
+          <RequestSource />
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-3.5 py-2">
           <input
@@ -393,6 +395,8 @@ export function MySources({ data, canSave, now }: { data: MyCatalog; canSave: bo
           {data.newsletters.map((g) => group(g, "newsletters"))}
         </Section>
       ) : null}
+
+      <RequestSource look="line" />
     </div>
   );
 }
