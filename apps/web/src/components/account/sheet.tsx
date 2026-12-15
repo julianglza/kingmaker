@@ -16,7 +16,8 @@ export function Sheet({ open, onClose, label, dismissable = true, children, widt
 
   useEffect(() => {
     if (open) {
-      before.current = document.activeElement;
+      // Only on the way in: once shown, focus has already moved inside the sheet.
+      if (!shown) before.current = document.activeElement;
       setShown(true);
       setLeaving(false);
       return;
