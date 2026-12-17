@@ -19,7 +19,10 @@ export interface XListConfig {
   initialBackfill: number;
   /** Upper bound on paid requests per poll while catching up. */
   maxPagesPerRun: number;
-  /** Also fetch the post a quote refers to. Each quoted post is billed as another post read. */
+  /**
+   * Also keep the post a new post quotes or replies to, as its context. They are looked up once, for
+   * new posts only (see linkedPosts); each is billed as another post read.
+   */
   expandQuotes: boolean;
   /** Send plain reposts to extraction. They are always stored. */
   includeReposts: boolean;
@@ -243,8 +246,8 @@ export async function ingestXList(ctx: Ctx, feed: Feed, runId: string): Promise<
   let pagesRead = 0;
 
   for (let page = 0; page < config.maxPagesPerRun; page++) {
-    // Worst case for this request: every slot filled, plus one quoted post each if expanding quotes.
-    const worstCase = want * prices.postRead * (config.expandQuotes ? 2 : 1);
+    // Worst case for this request: every slot filled with a post not read today.
+    const worstCase = want * prices.postRead;
     const hold = await reserve(ctx.db, 'x', 'list_posts', worstCase, refs, { maxResults: want }, now);
     if (!hold.ok) {
       denied = hold;
@@ -257,7 +260,7 @@ export async function ingestXList(ctx: Ctx, feed: Feed, runId: string): Promise<
         max_results: String(want),
         'tweet.fields': 'created_at,author_id,conversation_id,referenced_tweets,entities,public_metrics,note_tweet,lang,attachments',
         // Media comes back in the same response, so a chart or screenshot can be read with its post.
-        expansions: config.expandQuotes ? 'referenced_tweets.id,attachments.media_keys' : 'attachments.media_keys',
+        expansions: 'attachments.media_keys',
         'media.fields': 'type,url,preview_image_url,alt_text',
         pagination_token: pageToken,
       });
@@ -269,22 +272,19 @@ export async function ingestXList(ctx: Ctx, feed: Feed, runId: string): Promise<
     }
 
     const posts = body.data ?? [];
-    const included = body.includes?.tweets ?? [];
     const postIds = posts.map((p) => p.id);
-    // Included (quoted) posts are not stored as items, so they always count as billable.
-    const billable = (await countBillable(ctx, postIds)) + included.length;
+    const billable = await countBillable(ctx, postIds);
     const pageCost = billable * prices.postRead;
-    await settle(ctx.db, hold.reservation, pageCost, {
-      returned: posts.length,
-      included: included.length,
-      billable,
-    });
+    await settle(ctx.db, hold.reservation, pageCost, { returned: posts.length, billable });
     cost += pageCost;
     fetched += posts.length;
 
     const fresh = posts.filter((p) => lastSeen === null || BigInt(p.id) > lastSeen);
     freshTotal += fresh.length;
-    added += await storePosts(ctx, feed, config, fresh, included, cursor, body.includes?.media ?? []);
+    const linked = await linkedPosts(ctx, config, fresh, refs);
+    cost += linked.cost;
+    requests += linked.requests;
+    added += await storePosts(ctx, feed, config, fresh, linked.tweets, cursor, body.includes?.media ?? []);
     if (postIds.length > 0) {
       await ctx.db.query(
         `update items set last_read_at = $2 where platform = 'x' and external_id = any($1::text[])`,
@@ -373,7 +373,7 @@ async function fillGap(
   let cost = 0;
   let requests = 0;
   for (let page = 0; page < pages; page++) {
-    const worstCase = 100 * prices.postRead * (config.expandQuotes ? 2 : 1);
+    const worstCase = 100 * prices.postRead;
     const hold = await reserve(ctx.db, 'x', 'list_posts_gap', worstCase, refs, { maxResults: 100 }, ctx.now());
     if (!hold.ok) return { fetched, added, cost, requests, denied: hold };
     let body: XListPostsResponse;
@@ -381,7 +381,7 @@ async function fillGap(
       body = await xGet<XListPostsResponse>(ctx, `/lists/${feed.external_ref}/tweets`, {
         max_results: '100',
         'tweet.fields': 'created_at,author_id,conversation_id,referenced_tweets,entities,public_metrics,note_tweet,lang,attachments',
-        expansions: config.expandQuotes ? 'referenced_tweets.id,attachments.media_keys' : 'attachments.media_keys',
+        expansions: 'attachments.media_keys',
         'media.fields': 'type,url,preview_image_url,alt_text',
         pagination_token: gap.token,
       });
@@ -394,13 +394,15 @@ async function fillGap(
       break;
     }
     const posts = body.data ?? [];
-    const included = body.includes?.tweets ?? [];
-    const billable = (await countBillable(ctx, posts.map((p) => p.id))) + included.length;
-    await settle(ctx.db, hold.reservation, billable * prices.postRead, { returned: posts.length, included: included.length, billable, gap: true });
+    const billable = await countBillable(ctx, posts.map((p) => p.id));
+    await settle(ctx.db, hold.reservation, billable * prices.postRead, { returned: posts.length, billable, gap: true });
     cost += billable * prices.postRead;
     fetched += posts.length;
     const inGap = posts.filter((p) => BigInt(p.id) > until);
-    added += await storePosts(ctx, feed, config, inGap, included, cursor, body.includes?.media ?? []);
+    const linked = await linkedPosts(ctx, config, inGap, refs);
+    cost += linked.cost;
+    requests += linked.requests;
+    added += await storePosts(ctx, feed, config, inGap, linked.tweets, cursor, body.includes?.media ?? []);
     const next = body.meta?.next_token;
     if (inGap.length < posts.length || posts.length === 0 || !next) {
       delete cursor.gap;
@@ -471,7 +473,7 @@ export async function backfillXList(
   let pageToken: string | undefined;
   while (fetched < count) {
     const want = Math.min(100, Math.max(5, count - fetched));
-    const worstCase = want * prices.postRead * (config.expandQuotes ? 2 : 1);
+    const worstCase = want * prices.postRead;
     const hold = await reserve(ctx.db, 'x', 'list_posts_backfill', worstCase, { feedId: feed.id }, { maxResults: want }, ctx.now());
     if (!hold.ok) return { fetched, added, cost, denied: hold };
     let body: XListPostsResponse;
@@ -480,7 +482,7 @@ export async function backfillXList(
         max_results: String(want),
         'tweet.fields': 'created_at,author_id,conversation_id,referenced_tweets,entities,public_metrics,note_tweet,lang,attachments',
         // Media comes back in the same response, so a chart or screenshot can be read with its post.
-        expansions: config.expandQuotes ? 'referenced_tweets.id,attachments.media_keys' : 'attachments.media_keys',
+        expansions: 'attachments.media_keys',
         'media.fields': 'type,url,preview_image_url,alt_text',
         pagination_token: pageToken,
       });
@@ -489,12 +491,13 @@ export async function backfillXList(
       throw err;
     }
     const posts = body.data ?? [];
-    const included = body.includes?.tweets ?? [];
-    const billable = (await countBillable(ctx, posts.map((p) => p.id))) + included.length;
-    await settle(ctx.db, hold.reservation, billable * prices.postRead, { returned: posts.length, included: included.length, billable });
+    const billable = await countBillable(ctx, posts.map((p) => p.id));
+    await settle(ctx.db, hold.reservation, billable * prices.postRead, { returned: posts.length, billable });
     cost += billable * prices.postRead;
     fetched += posts.length;
-    added += await storePosts(ctx, feed, config, posts, included, cursor, body.includes?.media ?? []);
+    const linked = await linkedPosts(ctx, config, posts, { feedId: feed.id });
+    cost += linked.cost;
+    added += await storePosts(ctx, feed, config, posts, linked.tweets, cursor, body.includes?.media ?? []);
     pageToken = body.meta?.next_token;
     if (posts.length === 0 || !pageToken) break;
   }
@@ -534,7 +537,7 @@ export async function backfillXWindow(
     if (skip.has(external_id)) continue;
     let pageToken: string | undefined;
     do {
-      const worstCase = 100 * prices.postRead * (config.expandQuotes ? 2 : 1);
+      const worstCase = 100 * prices.postRead;
       const hold = await reserve(ctx.db, 'x', 'user_posts_window', worstCase, { feedId: feed.id }, { user: external_id }, ctx.now());
       if (!hold.ok) return { accounts: members.length, fetched, added, cost, denied: hold };
       let body: XListPostsResponse;
@@ -544,7 +547,7 @@ export async function backfillXWindow(
           start_time: from.toISOString(),
           end_time: to.toISOString(),
           'tweet.fields': 'created_at,author_id,conversation_id,referenced_tweets,entities,public_metrics,note_tweet,lang,attachments',
-          expansions: config.expandQuotes ? 'referenced_tweets.id,attachments.media_keys' : 'attachments.media_keys',
+          expansions: 'attachments.media_keys',
           'media.fields': 'type,url,preview_image_url,alt_text',
           pagination_token: pageToken,
         });
@@ -555,16 +558,78 @@ export async function backfillXWindow(
         throw err;
       }
       const posts = body.data ?? [];
-      const included = body.includes?.tweets ?? [];
-      const billable = (await countBillable(ctx, posts.map((p) => p.id))) + included.length;
-      await settle(ctx.db, hold.reservation, billable * prices.postRead, { returned: posts.length, included: included.length, billable });
+      const billable = await countBillable(ctx, posts.map((p) => p.id));
+      await settle(ctx.db, hold.reservation, billable * prices.postRead, { returned: posts.length, billable });
       cost += billable * prices.postRead;
       fetched += posts.length;
-      added += await storePosts(ctx, feed, config, posts, included, cursor, body.includes?.media ?? []);
+      const linked = await linkedPosts(ctx, config, posts, { feedId: feed.id });
+      cost += linked.cost;
+      added += await storePosts(ctx, feed, config, posts, linked.tweets, cursor, body.includes?.media ?? []);
       pageToken = posts.length > 0 ? body.meta?.next_token : undefined;
     } while (pageToken);
   }
   return { accounts: members.length, fetched, added, cost };
+}
+
+/** The most post ids one X lookup takes. */
+const LOOKUP_IDS = 100;
+
+/**
+ * The posts that new posts quote or reply to, kept with them as context. Asked for once, for posts
+ * not stored yet, in one lookup of up to 100: the list timeline's own expansion would return them
+ * again with every poll's overlapping posts, and each would be paid for again. A lookup that fails
+ * or is over budget leaves the posts without their context rather than losing them.
+ */
+async function linkedPosts(
+  ctx: Ctx,
+  config: XListConfig,
+  posts: XTweet[],
+  refs: { feedId: string; runId?: string },
+): Promise<{ tweets: XTweet[]; cost: number; requests: number }> {
+  const none = { tweets: [] as XTweet[], cost: 0, requests: 0 };
+  if (!config.expandQuotes || posts.length === 0) return none;
+  const { rows } = await ctx.db.query<{ external_id: string }>(
+    `select external_id from items where platform = 'x' and external_id = any($1::text[])`,
+    [posts.map((p) => p.id)],
+  );
+  const stored = new Set(rows.map((r) => r.external_id));
+  const ids = [
+    ...new Set(
+      posts
+        .filter((p) => !stored.has(p.id))
+        .flatMap((p) => (p.referenced_tweets ?? []).filter((r) => r.type === 'quoted' || r.type === 'replied_to').map((r) => r.id)),
+    ),
+  ];
+  if (ids.length === 0) return none;
+
+  const prices = xPrices(ctx.env);
+  const out = { tweets: [] as XTweet[], cost: 0, requests: 0 };
+  for (let i = 0; i < ids.length; i += LOOKUP_IDS) {
+    const batch = ids.slice(i, i + LOOKUP_IDS);
+    const hold = await reserve(ctx.db, 'x', 'linked_posts', batch.length * prices.postRead, refs, { asked: batch.length }, ctx.now());
+    if (!hold.ok) {
+      ctx.log('x linked posts skipped: over budget', { reason: hold.reason, posts: batch.length });
+      break;
+    }
+    let body: { data?: XTweet[] };
+    try {
+      body = await xGet<{ data?: XTweet[] }>(ctx, '/tweets', {
+        ids: batch.join(','),
+        'tweet.fields': 'created_at,author_id,conversation_id,referenced_tweets,entities,public_metrics,note_tweet,lang,attachments',
+      });
+      out.requests++;
+    } catch (err) {
+      await release(ctx.db, hold.reservation, 'request failed');
+      ctx.log('x linked posts lookup failed', { error: err instanceof Error ? err.message : String(err) });
+      break;
+    }
+    const found = body.data ?? [];
+    const cost = found.length * prices.postRead;
+    await settle(ctx.db, hold.reservation, cost, { asked: batch.length, returned: found.length });
+    out.cost += cost;
+    out.tweets.push(...found);
+  }
+  return out;
 }
 
 async function storePosts(
@@ -605,8 +670,8 @@ async function storePosts(
     const parent = post.referenced_tweets?.[0];
     const quotedRef = post.referenced_tweets?.find((r) => r.type === 'quoted');
     const quoted = quotedRef ? includedById.get(quotedRef.id) : undefined;
-    // The post a reply answers comes back in the same expansion as quoted posts, at no extra request.
-    // A reply often only makes sense next to it, so it is kept with the reply.
+    // The post a reply answers is looked up with the quoted ones (see linkedPosts). A reply often
+    // only makes sense next to it, so it is kept with the reply.
     const repliedRef = post.referenced_tweets?.find((r) => r.type === 'replied_to');
     const replied = repliedRef ? includedById.get(repliedRef.id) : undefined;
     // A photo is kept by its own address; a video or GIF by its still frame.

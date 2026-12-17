@@ -22,6 +22,8 @@ interface FakeX {
   users?: { id: string; username: string; name: string }[];
   calls: string[];
   failNext?: number;
+  /** Posts the lookup by id knows: what list posts quote or reply to. */
+  linked?: { id: string; author_id: string; text: string; created_at: string }[];
 }
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
@@ -45,6 +47,10 @@ function fakeFetch(x: FakeX, pages: Map<string, (req: Request) => Response>): ty
       if (url.pathname === '/2/users' && x.users) {
         const ids = (url.searchParams.get('ids') ?? '').split(',');
         return json({ data: x.users.filter((u) => ids.includes(u.id)) });
+      }
+      if (url.pathname === '/2/tweets' && x.linked) {
+        const ids = (url.searchParams.get('ids') ?? '').split(',');
+        return json({ data: x.linked.filter((t) => ids.includes(t.id)) });
       }
       if (url.pathname === `/2/lists/${LIST_ID}/tweets`) {
         const max = Number(url.searchParams.get('max_results'));
@@ -321,6 +327,40 @@ describe('X list ingestion', () => {
     }
     expect(await stored()).toBe(455);
     expect((await reload(feed)).cursor).not.toHaveProperty('gap');
+  });
+
+  it('looks up what new posts quote or reply to once, and never again for posts it already has', async () => {
+    const quoting = (id: number, ref: string, type: 'quoted' | 'replied_to') => ({ ...post(id), referenced_tweets: [{ type, id: ref }] });
+    x.linked = [post(9001, 'u9', 'the quoted post'), post(9002, 'u9', 'the post replied to')];
+    x.posts = [post(1000), quoting(1001, '9001', 'quoted'), quoting(1002, '9002', 'replied_to')];
+    const feed = await addFeed('x_list', LIST_ID, { expandQuotes: true });
+    await runFeed(ctx, feed);
+
+    const lookups = () => x.calls.filter((c) => c.startsWith('/2/tweets?'));
+    expect(lookups()).toHaveLength(1);
+    // The list's own request no longer asks for linked posts.
+    expect(x.calls.find((c) => c.startsWith(`/2/lists/${LIST_ID}/tweets`))).not.toContain('referenced_tweets.id');
+    const raw = await db.query<{ external_id: string; raw: { quoted?: { text: string }; replied?: { text: string } } }>(
+      `select external_id, raw from items where external_id in ('1001', '1002') order by external_id`,
+    );
+    expect(raw.rows[0]!.raw.quoted?.text).toBe('the quoted post');
+    expect(raw.rows[1]!.raw.replied?.text).toBe('the post replied to');
+
+    // A later poll that reads the same posts again (and one new plain post) looks nothing up.
+    clock = new Date('2026-12-02T12:05:00.000Z');
+    x.posts.push(post(1003));
+    const before = await xSpend();
+    await runFeed(ctx, await reload(feed));
+    expect(lookups()).toHaveLength(1);
+    expect((await xSpend()) - before).toBeCloseTo(0.005);
+  });
+
+  it('keeps new posts when the lookup of what they quote fails', async () => {
+    x.posts = [{ ...post(1000), referenced_tweets: [{ type: 'quoted' as const, id: '9001' }] }];
+    const feed = await addFeed('x_list', LIST_ID, { expandQuotes: true });
+    // No lookup data: the fake answers 404 for /2/tweets, as a failing API would.
+    const run = await runFeed(ctx, feed);
+    expect(run).toMatchObject({ status: 'ok', added: 1 });
   });
 
   it('sizes requests to the expected volume', () => {
